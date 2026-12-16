@@ -11,7 +11,10 @@ $dir=dirname(__DIR__).'/.apg-content';
 ini_set('session.use_strict_mode','1');
 session_name('APGEditor');
 session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Strict']);
-$mod=isset($_GET['review'])&&is_file("$dir/admin.hash")&&($_SESSION['until']??0)>time();
+define('APG_TEAM',true);require_once __DIR__.'/team.php';
+$reviewRole=isset($_GET['review'])?(teamCurrent()['role']??''):'';
+$mod=in_array($reviewRole,['Owner','Moderator'],true);
+$ownerReview=$reviewRole==='Owner';
 $csrf=$_SESSION['communityToken']??=bin2hex(random_bytes(24));
 $hidden='<input type="hidden" name="csrf" value="'.$csrf.'">';
 function h($s){return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
@@ -134,16 +137,16 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
   return is_string($pw)&&strlen($pw)>=12&&strlen($pw)<=72&&!str_contains($pw,chr(0));
  }
  $ip=$_SERVER['REMOTE_ADDR']??'local';
- if($mod&&in_array($action,['suspend','restore'],true)){
+ if($ownerReview&&in_array($action,['suspend','restore'],true)){
    $target=(int)($_POST['member']??0);
    if(!one('SELECT id FROM members WHERE id=?',$target))back('Member unavailable.');
    $db->beginTransaction();
    queryDb('INSERT INTO safeguards(uid,blocked,version) VALUES(?,?,1) ON CONFLICT(uid) DO UPDATE SET blocked=excluded.blocked,version=version+1',$target,(int)($action==='suspend'));
    queryDb('DELETE FROM codes WHERE uid=?',$target);
    $db->commit();
-   back($action==='suspend'?'Member suspended. Existing sign-ins have ended.':'Member restored. They can sign in again.');
+   teamLog($action.' member',(string)$target);back($action==='suspend'?'Member suspended. Existing sign-ins have ended.':'Member restored. They can sign in again.');
  }
- if($mod&&$action==='backup'){
+ if($ownerReview&&$action==='backup'){
    limitAction('export:'.$ip,6);
    if(!password_verify($_POST['current']??'',file_get_contents("$dir/admin.hash")))back('Check your administrator password.');
    $path=$backupDir.'/export-'.bin2hex(random_bytes(12)).'.sqlite';
@@ -152,7 +155,7 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
    header('Content-Disposition: attachment; filename="APG-community-'.gmdate('Ymd-His').'.sqlite"');
    header('Content-Length: '.filesize($path));
    register_shutdown_function(static function()use($path){@unlink($path);});
-   readfile($path);exit;
+   teamLog('Downloaded community backup');readfile($path);exit;
  }
  if(!$uid&&in_array($action,['forgot','reset'],true)){
    $self='community.php#recovery';
@@ -212,7 +215,7 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
    if($note['parent']&&!one('SELECT id FROM notes WHERE id=? AND status=1',$note['parent']))back('The original comment is hidden.');
    queryDb('UPDATE notes SET status=1,stamp=? WHERE id=? AND status=0',time(),$nid);
   }else queryDb('UPDATE notes SET status=-1 WHERE id=? OR parent=?',$nid,$nid);
-  back('Review saved.');
+  teamLog($action.' publication comment',(string)$nid);back('Review saved.');
  }
  if($action==='logout'){
   unset($_SESSION['memberId'],$_SESSION['memberExpiry'],$_SESSION['communityToken'],$_SESSION['newCode'],$_SESSION['memberVersion']);
@@ -402,7 +405,7 @@ if(room){
 </script>
 <?php if($mode!=='')exit;?>
 <?php if($mod):?>
-<nav><a href="#members">Members</a><a href="#backup">Backups</a><a href="#comments">Comments</a></nav>
+<?php if($ownerReview):?><nav><a href="#members">Members</a><a href="#backup">Backups</a><a href="#comments">Comments</a></nav>
 <section id="members"><h2>Community members</h2>
 <?php $stats=one('SELECT count(*) AS total,coalesce(sum(s.blocked),0) AS paused FROM members m LEFT JOIN safeguards s ON m.id=s.uid');?>
 <p><?=h($stats['total']-$stats['paused'])?> active · <?=h($stats['paused'])?> suspended</p>
@@ -422,7 +425,7 @@ foreach(array_slice($results,0,20) as $member):?>
 <details><summary>Download a fresh database copy</summary>
 <p>Keep this private. It includes private messages, community images, member emails, password hashes, discussions, favourites and playlists. It excludes publisher articles, publisher uploads and the administrator account.</p>
 <form method="post"><?=$hidden?><label>Administrator password<input type="password" name="current" autocomplete="current-password" required></label><button name="action" value="backup">Download SQLite backup</button></form></details></section>
-<h2 id="comments">Comment moderation</h2>
+<?php endif?><h2 id="comments">Comment moderation</h2>
 
 <p>Approve comments before they appear publicly. Hiding a comment also hides its replies.</p>
 <?php $n=0;foreach(queryDb('SELECT notes.*,members.handle FROM notes JOIN members ON uid=members.id WHERE status>=0 ORDER BY status,notes.id DESC') as $note):
