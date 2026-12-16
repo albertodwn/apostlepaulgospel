@@ -1,0 +1,184 @@
+<?php
+declare(strict_types=1);
+ini_set('display_errors','0');
+umask(0077);
+date_default_timezone_set('Africa/Lagos');
+$nonce=bin2hex(random_bytes(16));
+header('Cache-Control: private, no-store');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+$dir=dirname(__DIR__).'/.apg-content';
+function e($x){return htmlspecialchars((string)$x,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+function q($sql,...$params){global $db;$st=$db->prepare($sql);$st->execute($params);return $st;}
+try{
+ $db=new PDO('sqlite:'.$dir.'/community.sqlite',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+ $db->exec("PRAGMA busy_timeout=4000;
+ CREATE TABLE IF NOT EXISTS calendar_items(id INTEGER PRIMARY KEY,kind TEXT,title TEXT,details TEXT,start INTEGER,finish INTEGER,video TEXT,visible INTEGER,changed INTEGER);
+ CREATE TABLE IF NOT EXISTS activity(day TEXT,metric TEXT,n INTEGER,PRIMARY KEY(day,metric));");
+}catch(Throwable $ex){http_response_code(503);exit('The schedule is temporarily unavailable.');}
+$metrics=['home'=>'App loads','schedule'=>'Ministry page views','music'=>'Music plays','video'=>'Video starts or clicks','pdf'=>'Book download clicks','broadcast'=>'YouTube player opens','share'=>'Share actions'];
+function countEvent($key){
+ if(!isset($GLOBALS['metrics'][$key])||($_SERVER['HTTP_DNT']??'')==='1'||($_SERVER['HTTP_SEC_GPC']??'')==='1')return;
+ try{q('INSERT INTO activity VALUES(?,?,1) ON CONFLICT(day,metric) DO UPDATE SET n=n+1',date('Y-m-d'),$key);}catch(Throwable $e){}
+}
+if(isset($_GET['metric'])){
+ if($_SERVER['REQUEST_METHOD']==='POST'&&($_SERVER['HTTP_X_APG']??'')==='1')countEvent((string)$_GET['metric']);
+ http_response_code(204);exit;
+}
+if(isset($_GET['summary'])){
+ header('Content-Type: application/json');
+ exit(json_encode(q("SELECT id,kind,title,start,finish FROM calendar_items WHERE visible=1 AND finish>? AND (kind<>'Announcement' OR start<=?) ORDER BY CASE WHEN start<=? AND kind='Broadcast' THEN 0 WHEN kind='Announcement' THEN 1 ELSE 2 END,start LIMIT 3",time(),time(),time())->fetchAll()));
+}
+function yt($url){
+ $p=parse_url($url);
+ if(($p['scheme']??'')!=='https')return '';
+ $host=strtolower($p['host']??'');$path=trim($p['path']??'','/');$id='';
+ if($host==='youtu.be')$id=$path;
+ if(in_array($host,['www.youtube.com','youtube.com','m.youtube.com'],true)){
+  if($path==='watch'){parse_str($p['query']??'',$args);$id=$args['v']??'';}
+  elseif(preg_match('~^(?:live|embed)/([^/]+)$~D',$path,$m))$id=$m[1];
+ }
+ return is_string($id)&&preg_match('/^[a-zA-Z0-9_-]{11}$/D',$id)?$id:'';
+}
+function dt($input){
+ $d=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$input);
+ return $d&&$d->format('Y-m-d\TH:i')===$input?$d->getTimestamp():0;
+}
+$manage=isset($_GET['manage']);
+if($manage){
+ ini_set('session.use_strict_mode','1');session_name('APGEditor');
+ session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Strict']);
+ if(!is_file("$dir/admin.hash")||($_SESSION['until']??0)<=time()){header('Location: panel.php');exit;}
+ $token=$_SESSION['csrf']??=bin2hex(random_bytes(24));
+ $hidden='<input type="hidden" name="csrf" value="'.$token.'">';
+ function done($message){
+  $_SESSION['schedule_notice']=$message;header('Location: ministry.php?manage=1',true,303);exit;
+ }
+ if($_SERVER['REQUEST_METHOD']==='POST'){
+  if(!hash_equals($token,$_POST['csrf']??'')){http_response_code(403);exit('Refresh and try again.');}
+  $id=(int)($_POST['id']??0);
+  if(($_POST['action']??'')==='hide'){q('UPDATE calendar_items SET visible=0 WHERE id=?',$id);done('Removed from the public schedule.');}
+  $kind=$_POST['kind']??'';$title=trim($_POST['title']??'');$details=trim($_POST['details']??'');
+  $start=dt($_POST['start']??'');$end=dt($_POST['finish']??'');
+  $video=$kind==='Broadcast'?yt(trim($_POST['video']??'')):'';
+  if(!in_array($kind,['Event','Broadcast','Announcement'],true)||!$title||strlen($title)>400||strlen($details)>8000||!preg_match('//u',$title.$details))done('Check the title and description.');
+  if(!$start||$end<=$start)done('Enter an end time later than the start.');
+  if($kind==='Broadcast'&&!$video)done('Use a YouTube watch, live or shortened video link.');
+  $visible=(int)(($_POST['action']??'')==='publish');
+  $args=[$kind,$title,$details,$start,$end,$video,$visible,time()];
+  if($id){$args[]=$id;q('UPDATE calendar_items SET kind=?,title=?,details=?,start=?,finish=?,video=?,visible=?,changed=? WHERE id=?',...$args);}
+  else q('INSERT INTO calendar_items(kind,title,details,start,finish,video,visible,changed) VALUES(?,?,?,?,?,?,?,?)',...$args);
+  done($visible?'Published. Announcements appear during the time window you set.':'Private draft saved.');
+ }
+}
+$now=time();
+$rows=$manage?q('SELECT * FROM calendar_items ORDER BY changed DESC')->fetchAll():q("SELECT * FROM calendar_items WHERE visible=1 AND (kind<>'Announcement' OR (start<=? AND finish>?)) AND (finish>? OR kind='Broadcast') ORDER BY CASE WHEN kind='Announcement' THEN 0 WHEN start<=? AND finish>? THEN 1 WHEN start>? THEN 2 ELSE 3 END,CASE WHEN finish>? THEN start ELSE -start END",$now,$now,$now,$now,$now,$now,$now)->fetchAll();
+function icalText($s){return str_replace(["\\","\r","\n",",",";"],["\\\\","","\\n","\\,","\\;"],$s);}
+function icalLine($line){
+ while(strlen($line)>72){$n=72;while((ord($line[$n])&192)===128)$n--;echo substr($line,0,$n)."\r\n ";$line=substr($line,$n);}
+ echo $line."\r\n";
+}
+if(!$manage&&isset($_GET['calendar'])){
+ $item=null;
+ foreach($rows as $entry)if($entry['id']===(int)$_GET['calendar']&&$entry['kind']!=='Announcement')$item=$entry;
+ if(!$item){http_response_code(404);exit;}
+ $url='https://apostlepaulgospel.online/ministry.php#event-'.$item['id'];
+ header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="APG-event.ics"');
+ foreach(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//APG//Events//EN','BEGIN:VEVENT','UID:event-'.$item['id'].'@apostlepaulgospel.online','DTSTAMP:'.gmdate('Ymd\THis\Z',$item['changed']),'DTSTART:'.gmdate('Ymd\THis\Z',$item['start']),'DTEND:'.gmdate('Ymd\THis\Z',$item['finish']),'SUMMARY:'.icalText($item['title']),'DESCRIPTION:'.icalText($item['details']."\n".$url),'URL:'.$url,'END:VEVENT','END:VCALENDAR'] as $line)icalLine($line);
+ exit;
+}
+if(!$manage)countEvent('schedule');
+?>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ministry · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}body{max-width:900px;margin:auto;padding:20px 16px 70px;color:#112340;background:#faf7ef;font:16px/1.55 system-ui;overflow-wrap:anywhere}
+a,summary{color:#775018;cursor:pointer}nav,.row{display:flex;flex-wrap:wrap;align-items:center;gap:14px}nav{justify-content:space-between}
+h1,h2{font:normal 30px/1.16 Georgia;margin:12px 0}h1{font-size:clamp(32px,6vw,54px)}
+header,section,aside{background:white;border-radius:20px;padding:clamp(18px,4vw,32px);margin:18px 0;border:1px solid #ddd5c4}
+header,aside{background:#112340;color:white}header small{color:#f1c57f}small{font-weight:600;color:#805620}
+section:target{outline:3px solid #d9a14d}label{display:block;margin-top:14px}
+input,textarea,select,button,.action{font:inherit;padding:11px 14px;border-radius:12px;border:1px solid #cfbfa5;max-width:100%;min-width:0}
+input,textarea,select{display:block;width:100%;margin:4px 0 16px}
+button,.action{background:#112340;color:white;cursor:pointer;text-decoration:none;font-weight:600}
+.alt{background:#faf7ef;color:#112340}iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px}
+p{white-space:pre-wrap}.clock{font-weight:600;color:#805620}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:8px;margin:14px 0}
+.stats div{padding:14px;background:#faf7ef;border-radius:12px;font-size:14px}.stats b{display:block;font:30px Georgia}
+</style>
+<nav><a href="./">← Apostle Paul Gospel</a><a href="<?=$manage?'panel.php':'community.php?social=feed'?>"><?=$manage?'Publishing panel':'Community'?></a></nav>
+<header><small>APOSTLE PAUL GOSPEL</small><h1><?=$manage?'Ministry dashboard':'Events & broadcasts'?></h1><?=$manage?'Schedule in Lagos time (WAT, UTC+1).':'Gather for worship, prayer and teaching.'?></header>
+<?php if($manage):
+ if(isset($_SESSION['schedule_notice'])){echo '<aside role="status">'.e($_SESSION['schedule_notice']).'</aside>';unset($_SESSION['schedule_notice']);}
+ $edit=q('SELECT * FROM calendar_items WHERE id=?',(int)($_GET['edit']??0))->fetch()?:[];
+ $stats=q('SELECT metric,sum(n) FROM activity WHERE day>=? GROUP BY metric',date('Y-m-d',strtotime('-6 days')))->fetchAll(PDO::FETCH_KEY_PAIR);
+?>
+<section><h2>Last seven days</h2><div class="stats"><?php foreach($metrics as $key=>$name):?><div><b><?=e($stats[$key]??0)?></b><?=e($name)?></div><?php endforeach?></div><small>Aggregate actions in Lagos time, including repeats. These counts do not identify individual visitors.</small></section>
+<section id="editor"><h2><?=$edit?'Edit item':'New schedule item'?></h2>
+<form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=$edit['id']??0?>">
+<label>Type<select name="kind" id="kind"><?php foreach(['Event','Broadcast','Announcement'] as $type):?><option <?=($edit['kind']??'')===$type?'selected':''?>><?=$type?></option><?php endforeach?></select></label>
+<label>Title<input name="title" maxlength="100" value="<?=e($edit['title']??'')?>" required></label>
+<label>Details or venue<textarea name="details" rows="4" maxlength="2000"><?=e($edit['details']??'')?></textarea></label>
+<label>Starts · Lagos time<input name="start" type="datetime-local" value="<?=date('Y-m-d\TH:i',$edit['start']??$now)?>" required></label>
+<label>Ends · Lagos time<input name="finish" type="datetime-local" value="<?=date('Y-m-d\TH:i',$edit['finish']??($now+3600))?>" required></label>
+<label id="link">YouTube broadcast URL<input name="video" type="url" value="<?=empty($edit['video'])?'':'https://youtu.be/'.e($edit['video'])?>"></label>
+<p>Events appear immediately when published. Broadcasts remain available as replay links after their end time. Announcements appear only during their scheduled window.</p>
+<div class="row"><button class="alt" name="action" value="draft">Save privately</button><button name="action" value="publish">Publish</button><?php if($edit):?><a href="?manage=1">Cancel</a><?php endif?></div></form></section>
+<a href="ministry.php">View public schedule ↗</a>
+<?php else:?>
+<div class="row"><a href="community.php?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="community.php?social=feed&amp;kind=Testimony">Testimonies</a><a href="./#reminders">Daily reminders</a></div>
+<?php endif?>
+<?php if(!$rows):?><section><h2>No events scheduled yet</h2><p>Upcoming broadcasts and announcements will appear here.</p><a href="./#teachings">Explore teachings →</a></section><?php endif?>
+<?php foreach($rows as $row):$id=$row['id'];$announcement=$row['kind']==='Announcement';?>
+<section id="event-<?=$id?>" data-start="<?=$row['start']?>" data-end="<?=$row['finish']?>" data-type="<?=$row['kind']?>">
+<small><?=e($row['kind'])?><?=$manage?($row['visible']?' · Published':' · Private'):''?></small>
+<h2><?=e($row['title'])?></h2>
+<?php if(!$announcement||$manage):?><div><?=date('D j M Y, g:i a',$row['start'])?> – <?=date('j M g:i a',$row['finish'])?> WAT</div><div class="local"></div><p class="clock"></p><?php endif?>
+<p><?=e($row['details'])?></p>
+<?php if($manage):?><div class="row"><a href="?manage=1&amp;edit=<?=$id?>#editor">Edit</a>
+<?php if($row['visible']):?><form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=$id?>"><button name="action" value="hide" class="alt">Unpublish</button></form><?php endif?></div>
+<?php else:?>
+<div class="row">
+<?php if($row['video']):?><button data-video="<?=e($row['video'])?>">Open player</button><a href="https://youtu.be/<?=e($row['video'])?>" rel="noopener" target="_blank">YouTube ↗</a><?php endif?>
+<?php if(!$announcement&&$row['finish']>$now):?><a href="?calendar=<?=$id?>">Add to calendar</a><?php endif?>
+<button class="alt share">Share</button></div>
+<?php endif?></section>
+<?php endforeach?>
+<script nonce="<?=$nonce?>">
+const kind=document.querySelector('#kind');
+if(kind){
+ const link=document.querySelector('#link');
+ kind.onchange=()=>{link.hidden=kind.value!=='Broadcast';link.querySelector('input').disabled=link.hidden;link.querySelector('input').required=!link.hidden};
+ kind.onchange();
+}
+function metric(key){fetch('?metric='+key,{method:'POST',headers:{'X-APG':'1'},keepalive:true}).catch(()=>{})}
+const sections=document.querySelectorAll('[data-start]');
+for(const section of sections){
+ const local=section.querySelector('.local');
+ if(local&&!kind)local.textContent='Your time · '+new Date(section.dataset.start*1000).toLocaleString();
+ const btn=section.querySelector('[data-video]');
+ if(btn)btn.onclick=()=>{
+ const frame=document.createElement('iframe');
+ frame.title=section.querySelector('h2').textContent;frame.allowFullscreen=true;frame.allow='autoplay; encrypted-media; picture-in-picture';
+ frame.src='https://www.youtube-nocookie.com/embed/'+btn.dataset.video+'?autoplay=1';
+ section.querySelector('.row').before(frame);btn.remove();metric('broadcast');
+ };
+ const share=section.querySelector('.share');
+ if(share)share.onclick=async()=>{
+ const url=location.origin+location.pathname+'#'+section.id;
+ try{if(navigator.share)await navigator.share({title:section.querySelector('h2').textContent,url});else{await navigator.clipboard.writeText(url);share.textContent='Copied ✓'}metric('share')}
+ catch(err){if(err.name!=='AbortError')prompt('Copy link',url)}
+ };
+}
+function tick(){
+ for(const section of sections){
+ const now=Math.floor(Date.now()/1000),left=section.dataset.start-now,ended=section.dataset.end<=now;
+ if(!kind&&ended&&section.dataset.type!=='Broadcast'){section.hidden=true;continue}
+ const clock=section.querySelector('.clock');
+ if(clock)clock.textContent=ended?'Ended':left<=0?'Scheduled time now':'Starts in '+Math.floor(left/86400)+'d '+Math.floor(left/3600%24)+'h '+Math.floor(left/60%60)+'m '+left%60+'s';
+ const play=section.querySelector('[data-video]');
+ if(play)play.textContent=ended?'Open replay':left>0?'Open waiting room':'Watch broadcast';
+ }
+}
+tick();setInterval(tick,1000);
+</script></html>
