@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#112340"><title>My dashboard · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}body{--paper:#faf7ef;--ink:#112340;--gold:#80521b;--card:white;--line:#ad936754;color:var(--ink);background:var(--paper);font:16px/1.5 system-ui;max-width:1020px;padding:20px min(4%,30px) 60px;margin:auto}
+.dark{--paper:#0b1629;--ink:#fff9ef;--gold:#efc27c;--card:#152440;color-scheme:dark}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+a,summary{color:var(--gold);cursor:pointer;text-underline-offset:4px}
+header a:first-child{font:bold 19px Georgia;text-decoration:none}
+.hero{margin:20px 0 12px;background:radial-gradient(ellipse at top right,#344c70,#112340 74%);color:#fff9ed;padding:clamp(18px,4vw,34px);border-radius:22px}
+.hero small,.hero a{color:#f6d18f}
+h1,h2,h3{font:normal 28px/1.2 Georgia;margin:8px 0 12px}
+h1{font-size:clamp(30px,5vw,42px)}h3{font-size:21px}
+small{color:var(--gold);font-weight:650;font-size:13px}
+nav{display:flex;gap:8px;overflow-x:auto;padding:6px 0 12px}
+nav a,.pill{flex:none;border:1px solid var(--line);padding:10px 14px;min-height:44px;text-decoration:none;border-radius:24px;font-size:14px;font-weight:600}
+.hero .pill{background:#f1c57f;color:#112340;display:inline-block}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px;align-items:start}
+section{min-width:0;padding:clamp(16px,3vw,26px);border:1px solid var(--line);border-radius:18px;background:var(--card);scroll-margin:14px}
+section:target{outline:2px solid var(--gold)}
+.progress{font:32px Georgia;color:var(--gold)}
+progress{width:100%;height:12px;accent-color:#bc8936}
+p{margin:10px 0 16px}section a{display:block;border-top:1px solid var(--line);padding:11px 0;min-height:44px;text-decoration:none}
+section a:hover{text-decoration:underline}
+details{margin:10px 0}summary{padding:8px 0;font-weight:600}
+#panel{overflow-wrap:anywhere}
+footer{margin-top:22px;font-size:14px}
+@media(max-width:680px){.grid{grid-template-columns:1fr}header a:first-child{font-size:17px}header a{font-size:14px}}
+</style>
+<header><a href="./">✝ Apostle Paul Gospel</a><a href="notifications.html">Notifications</a></header>
+<main id="panel"><p role="status">Loading your dashboard…</p></main>
+<footer>Device items are visible to anyone using this browser, even after sign-out. Clearing site data removes them.</footer>
+<script>
+const panel=document.querySelector('#panel');
+function get(key,fallback){
+ try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}
+}
+document.body.classList.toggle('dark',get('apgDark',false)===true);
+function add(parent,tag,text='',style=''){
+ const node=document.createElement(tag);node.textContent=text;node.className=style;parent.append(node);return node;
+}
+function link(parent,title,url,style=''){const a=add(parent,'a',title,style);a.href=url;return a}
+function more(parent,title){const box=add(parent,'details');add(box,'summary',title);return box}
+const refs=['2_Corinthians-5-7','Romans-12-12','1_Corinthians-16-14','Colossians-3-23','Romans-10-17','Romans-8-25','Romans-12-15','1_Thessalonians-5-21'];
+const plans=[
+ ['A week of prayer',['Psalms 5','Matthew 6','Luke 11','Romans 8','Ephesians 3','Philippians 4','1 Thessalonians 5']],
+ ['Romans',Array.from({length:16},(_,i)=>'Romans '+(i+1))],
+ ['John',Array.from({length:21},(_,i)=>'John '+(i+1))]
+];
+function refName(ref){return ref.replaceAll('_',' ').replace('-',' ').replace('-',':')}
+function show(data){
+ const member=!!data?.handle,source=member?'My account':'This device',walk=get('apgWalk1',{}),entries=walk.entries||[];
+ panel.replaceChildren();
+ const head=add(panel,'div','','hero');
+ add(head,'small','MY DASHBOARD');
+ add(head,'h1',member?data.avatar+' @'+data.handle:'Your daily walk');
+ if(!data)add(head,'p','Could not load account details or publications. Refresh to try again.');
+ else if(!member)add(head,'p','You’re viewing this browser’s library. Sign in to see your account saves.');
+ const actions=add(head,'div','','row');
+ let last='';try{last=localStorage.apgChapter||''}catch{}
+ if(/^[a-zA-Z0-9_]+-\d+$/.test(last))link(actions,'Continue '+refName(last)+' ↗','bible.html#'+last,'pill');
+ else link(actions,'Open the Bible ↗','bible.html','pill');
+ link(actions,member?'Account settings':'Sign in or join',member?'community.php#settings':'community.php');
+ const nav=add(panel,'nav'),grid=add(panel,'div','','grid');
+ function card(id,name,label){
+  link(nav,name,'#'+id);const box=add(grid,'section');box.id=id;
+  add(box,'small',label);add(box,'h2',name);return box
+ }
+ const plan=card('progress','Reading progress','This device');
+ const selected=plans[walk.plan]?walk.plan:0,[name,chapters]=plans[selected];
+ const done=walk.steps?.[selected]||{},n=chapters.filter(x=>done[x]).length,upcoming=chapters.find(x=>!done[x]);
+ add(plan,'h3',name);add(plan,'div',n+' / '+chapters.length+' chapters','progress');
+ const bar=add(plan,'progress');bar.max=chapters.length;bar.value=n;bar.setAttribute('aria-label',name);
+ const days=Object.keys(walk.days||{}).length;
+ add(plan,'p',days+' devotional '+(days===1?'day':'days')+' completed');
+ if(upcoming)link(plan,'Up next · '+upcoming,'bible.html#'+upcoming.replaceAll(' ','-'));
+ link(plan,upcoming?'Track progress or change plan':'Plan complete · Choose another','journey.html#plans');
+ const study=card('study','Saved verses',member?'Account & device':'This device');
+ const local=get('apgStudy',{}),home=get('apgSaved',[]);
+ for(const i of home)if(refs[i])local[refs[i]]={...local[refs[i]],saved:true};
+ function verseList(items,label,account){
+  const rows=Object.entries(items).filter(([ref])=>/^[\w]+-\d+-\d+$/.test(ref));
+  if(!rows.length)return;
+  const details=more(study,label+' · '+rows.length);
+  for(const [id,v] of rows){
+   const tags=[v.b?'Bookmark':'',v.h?'Highlight':'',v.note?'Note':'',v.saved?'Saved':''].filter(Boolean);
+   link(details,refName(id)+' · '+tags.join(', '),'bible.html'+(account?'?study=account':'')+'#'+id);
+  }
+ }
+ if(member)verseList(data.verses,'My account',true);
+ verseList(local,'This device',false);
+ if(!study.querySelector('details'))add(study,'p','Save a Scripture reading or tap a Bible verse to bookmark it.');
+ link(study,'Bible reader','bible.html');
+ if(member)link(study,'Open account notebook','bible.html?study=account');
+ const books=card('books','Book bookmarks','This device');
+ const catalog=data?.catalog||{};
+ for(const [id,[type,title]] of Object.entries(catalog)){
+  if(type!=='Books')continue;
+  const state=get('apgBook:'+id,null);if(!state?.total)continue;
+  const url='reader.html?book='+encodeURIComponent(id);
+  link(books,title+' · Page '+state.page+' of '+state.total,url);
+  if(state.marks?.length){
+   const list=more(books,'Bookmarks · '+state.marks.length);
+   for(const num of state.marks)link(list,'Page '+num,url+'#page='+num);
+  }
+ }
+ if(!books.querySelector('a'))add(books,'p',data?'Books you start reading will appear here.':'Reconnect to load book titles.');
+ link(books,'Open reading room','reader.html');
+ const music=card('music','My music',source);
+ const songs=member?data.music:get('apgMusic1',{});
+ for(const key of ['save','playlist']){
+  const ids=(songs[key]||[]).filter(id=>catalog[id]?.[0]==='Music');
+  if(!ids.length)continue;
+  const group=more(music,(key==='save'?'Favourites':'My playlist')+' · '+ids.length);
+  for(const id of ids)link(group,catalog[id][1],'./#post-'+encodeURIComponent(id));
+ }
+ if(!music.querySelector('details'))add(music,'p',data?'Tap Favourite or Playlist on a track to add it here.':'Reconnect to load tracks.');
+ link(music,'Open music player','./#music');
+ const journal=card('prayers','Prayer journal','This device');
+ add(journal,'div',entries.length+' '+(entries.length===1?'prayer':'prayers'),'progress');
+ const answered=entries.filter(p=>p.answered).length;
+ add(journal,'p',answered+' answered · '+(entries.length-answered)+' still praying');
+ link(journal,'Open personal journal','journey.html#journal');
+ link(journal,'Community prayer requests','community.php?social=feed&kind=Prayer%20request');
+ const profile=card('account','Account',member?'My account':'Community');
+ if(member){
+  if(data.saved.length){
+   const list=more(profile,'Saved publications · '+data.saved.length);
+   for(const p of data.saved)link(list,p.type+' · '+p.title,'./#post-'+encodeURIComponent(p.id));
+  }
+  link(profile,'My public profile','community.php?social=profile');
+  link(profile,'Messages','community.php?social=messages');
+  link(profile,'Settings and recovery','community.php#settings');
+  link(profile,'Go to sign-out','community.php#signout');
+ }else link(profile,'Sign in or create a free account','community.php');
+ link(profile,'Notifications','notifications.html');
+ if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}
+async function refresh(){
+ let data=null;
+ try{const r=await fetch('community.php?dashboard=1',{cache:'no-store'});if(r.ok)data=await r.json()}catch{}
+ show(data);
+}
+window.addEventListener('pagehide',()=>panel.replaceChildren());
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
+refresh();
+</script></html>
