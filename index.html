@@ -52,9 +52,10 @@ body:has(#dock:not([hidden])){padding-bottom:132px}
  #dock{bottom:calc(78px + env(safe-area-inset-bottom))}
  body:has(#dock:not([hidden])){padding-bottom:calc(220px + env(safe-area-inset-bottom))}
 }
+#searchBox{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#finder{order:-1;flex:1;min-width:0;width:auto}#matches{width:100%}#matches:empty{display:none}.discuss{display:block;margin-top:14px}.posts article{scroll-margin-top:12px}.posts article.focused{outline:2px solid #d4a550}
 </style>
 <header><strong><span aria-hidden="true" style="display:inline-block;width:15px;height:20px;background:linear-gradient(currentColor,currentColor) center/3px 100% no-repeat,linear-gradient(currentColor,currentColor) 0 30%/100% 3px no-repeat"></span>Apostle Paul Gospel</strong><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
-<main><div id="searchBox"><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
+<main><div id="searchBox"><a href="community.php">Community</a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
 <div id="dock" hidden><b></b><div><audio controls preload="none"></audio><button aria-label="Close audio" id="stopAudio">×</button></div></div>
 <div id="view"></div><footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
 <template id="land">
@@ -96,6 +97,7 @@ function go(n){
  history.replaceState(null,'','#'+pages[n].toLowerCase());render();scrollTo(0,0);
 }
 function read(n){
+ if(location.hash.startsWith('#post-'))history.replaceState(null,'','#scripture');
  i=(n+readings.length)%readings.length;left=20;
  if(page!==0){go(0);return}
  render()
@@ -137,7 +139,12 @@ if(page===4)view.innerHTML='<section class="videoList"><small>Watch &amp; share<
 showPosts();
 }
 let loaded=false;
+function targetPost(){
+ return posts.find(post=>location.hash==='#post-'+post.id)
+}
 function route(){
+ const target=targetPost();
+ if(target)return pages.indexOf(target.type);
  if(location.hash.startsWith('#video-'))return 4;
  return Math.max(0,pages.findIndex(name=>name.toLowerCase()===location.hash.slice(1)));
 }
@@ -225,6 +232,8 @@ function showPosts(){
      const details=add(article,'details','');add(details,'summary','Read preview');add(details,'p',item.excerpt);
    }
    if(page===3)add(article,'a','Download PDF ↓').href=url;
+   const discussion=add(article,'div','');discussion.className='discuss';
+   add(discussion,'a','Like · Save · Discuss').href='community.php?post='+encodeURIComponent(item.id);
  }
  const categories=[...new Set(list.map(x=>x.category).filter(Boolean))];
  if(categories.length&&list.length>1){
@@ -241,10 +250,18 @@ function showPosts(){
  }
  if(page<2)view.querySelector(page?'h1':'.hero').after(box);
  else view.querySelector('article').replaceWith(box);
+ const target=targetPost();
+ if(target){
+   const card=document.getElementById('post-'+target.id);
+   if(card){card.classList.add('focused');card.scrollIntoView({block:'start'})}
+ }
 }
 if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-store'})
  .then(r=>{if(!r.ok)throw Error();return r.json()})
- .then(data=>{if(Array.isArray(data)){posts=data;loaded=true;showPosts();search()}})
+ .then(data=>{if(Array.isArray(data)){posts=data;loaded=true;
+ if(targetPost()){page=route();render()}
+ else {showPosts();if(location.hash.startsWith('#post-')){const msg=document.createElement('p');msg.textContent='This post is no longer available.';view.prepend(msg)}}
+ search()}})
  .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.textContent='New publications could not load. Refresh to try again.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render()
