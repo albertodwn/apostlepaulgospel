@@ -82,6 +82,7 @@ if(isset($_GET['feed'])){
     unset($entry);
     exit(json_encode($feed));
 }
+define('APG_TEAM',true);require_once __DIR__.'/team.php';
 function librarySource($id,$ext,$type=''){
     global $dir;
     if(!validId($id)||!is_file("$dir/$id.json")||!is_file("$dir/$id.$ext"))finish('This library file is unavailable.');
@@ -100,7 +101,7 @@ if(isset($_GET['library'])&&(isset($_GET['cover'])||isset($_GET['media']))){
     ini_set('session.use_strict_mode','1');
     session_name('APGEditor');
     session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Strict','read_and_close'=>true]);
-    $preview=is_file("$dir/admin.hash")&&($_SESSION['until']??0)>time();
+    $preview=in_array(teamCurrent()['role']??'',['Owner','Editor','Media manager'],true);
     if(!$preview){http_response_code(404);exit;}
 }
 if(isset($_GET['cover'])){
@@ -143,8 +144,9 @@ $token=$_SESSION['csrf']??=bin2hex(random_bytes(24));
 $hidden='<input type="hidden" name="csrf" value="'.$token.'">';
 $account="$dir/admin.hash";
 $first=!is_file($account);
-$admin=!$first&&($_SESSION['until']??0)>time();
-if($admin)$_SESSION['until']=time()+3600;
+$actor=teamCurrent();$admin=(bool)$actor;$role=$actor['role']??'';
+$isOwner=$role==='Owner';$mediaOnly=$role==='Media manager';
+if($admin)$_SESSION[$isOwner?'until':'staffUntil']=time()+3600;
 function finish($msg,$saved=false){
     if(($_SERVER['HTTP_X_PANEL']??'')==='upload'){
         header('Content-Type: application/json');
@@ -157,10 +159,11 @@ function finish($msg,$saved=false){
 if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!hash_equals($token,$_POST['csrf']??'')){http_response_code(403);exit('Refresh the panel and try again. Check the file size if uploading.');}
     $action=$_POST['action']??'';
-    if($action==='logout'){session_destroy();header('Location: panel.php');exit;}
+    if($action==='logout'){teamLog('Signed out');session_destroy();header('Location: panel.php');exit;}
     if(!$admin){
         if(($_SERVER['HTTP_X_PANEL']??'')==='upload')finish('Sign in again in another tab and refresh this page before publishing.');
         $pw=$_POST['password']??'';
+        if(!$first&&trim($_POST['staff']??'')!=='')staffLogin(trim($_POST['staff']),$pw);
         if($first){
             if(!hash_equals('2c83d81f4acc611235d94897a4d68cdc774fb070b5f30aea8b9d37c1fa4f3247',hash('sha256',strtolower(trim($_POST['code']??''))))||strlen($pw)<14||strlen($pw)>72)
                 finish('Copy only the current setup code, then enter a password of 14 to 72 bytes.');
@@ -171,7 +174,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }elseif(!password_verify($pw,file_get_contents($account))){
             sleep(2);finish('Incorrect password.');
         }
-        session_regenerate_id(true);unset($_SESSION['csrf']);$_SESSION['until']=time()+3600;finish('Signed in.');
+        session_regenerate_id(true);unset($_SESSION['csrf'],$_SESSION['staffUntil'],$_SESSION['staffName'],$_SESSION['staffVersion']);$_SESSION['until']=time()+3600;teamLog('Signed in');finish('Signed in.');
+    }
+    if($isOwner&&in_array($action,['addStaff','updateStaff'],true))teamManage($action);
+    if(!$isOwner&&!(($role==='Editor'&&in_array($action,['draft','publish','edit','schedule','toggle','reschedule'],true))||($mediaOnly&&$action==='draft'))){
+        http_response_code(403);exit('This action requires a different role.');
     }
     if($action==='identity'){
         $previous=identity();$profile=$previous;$incoming=[];
@@ -209,7 +216,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             finish('Could not save ministry settings.');
         }
         foreach(['logo','banner'] as $k)if(isset($previous[$k])&&($profile[$k]??null)!==$previous[$k])@unlink("$dir/".$previous[$k]['id'].'.brand');
-        finish('Ministry details saved. Open the homepage to see your changes.',true);
+        teamLog('Updated ministry identity');finish('Ministry details saved. Open the homepage to see your changes.',true);
     }
     if(in_array($action,['publish','draft','schedule'],true)){
         $release=$action==='schedule'?releaseAt():time();
@@ -279,6 +286,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }else finish('Choose a publishing action.');
     $temp=tempnam($dir,'pending');$data=json_encode($row,JSON_THROW_ON_ERROR);
     if(!$temp||file_put_contents($temp,$data)!==strlen($data)||!rename($temp,"$dir/$id.json"))finish('Could not save. Check storage.');
+    teamLog(['draft'=>'Saved draft','publish'=>'Published','edit'=>'Edited','toggle'=>'Changed visibility','reschedule'=>'Scheduled','schedule'=>'Scheduled'][$action],$row['title'].' · '.stage($row));
     if(stage($row)==='Published')$_SESSION['viewPost']=$id;
     if(stage($row)==='Scheduled')finish('Scheduled for '.date('j M Y, H:i',$row['date']).' Lagos time.',true);
     if($action==='draft')finish('Draft saved privately.',true);
@@ -322,10 +330,15 @@ dialog::backdrop{background:#0b1629ab}#sample p{white-space:pre-wrap}audio,video
 <section><h2><?=$first?'Set up your administrator account':'Administrator sign in'?></h2>
 <form method="post"><?=$hidden?>
 <?php if($first):?><label>Private setup code<input type="password" name="code" autocomplete="off" required></label><?php endif?>
+<?php if(!$first):?><label>Staff username (leave blank for owner)<input name="staff" autocomplete="username" autocapitalize="none" spellcheck="false"></label><?php endif?>
 <label><?=$first?'Create a password (14–72 bytes)':'Password'?><input type="password" name="password" autocomplete="<?=$first?'new':'current'?>-password" required></label>
 <button><?=$first?'Create account':'Sign in'?></button></form></section>
 <?php else:?>
-<?php
+<p>Signed in as <b><?=esc($actor['name'])?></b> · <?=esc($role)?></p>
+<?php if($isOwner)teamPanel($hidden);if($role==='Moderator'):?>
+<section><h2>Community moderation</h2><p><a href="community.php?review=1">Publication comments →</a></p><p><a href="community.php?review=1&amp;social=review">Profiles, posts and replies →</a></p></section>
+<form method="post"><?=$hidden?><button name="action" value="logout">Sign out</button></form>
+<?php else:
 $all=items();$counts=['Published'=>0,'Scheduled'=>0,'Draft'=>0];
 foreach($all as $item)$counts[stage($item)]++;
 $metrics=['home'=>'App loads','music'=>'Music plays','video'=>'Video starts or clicks','pdf'=>'Book download clicks','broadcast'=>'Broadcast player opens','share'=>'Share actions'];
@@ -384,7 +397,7 @@ foreach($all as $post){
 <?php endforeach?></div>
 <?php else:?><p>Uploaded covers, songs, videos and books will appear here.</p><?php endif?>
 </details>
-<details class="insights" id="identity"><summary>Ministry identity &amp; contact details</summary>
+<?php if($isOwner):?><details class="insights" id="identity"><summary>Ministry identity &amp; contact details</summary>
 <form method="post" enctype="multipart/form-data" id="branding"><?=$hidden?>
 <p>Everything you save here is public. Use ministry contact details and images you have permission to share. Leave a field blank to use the default or hide it.</p>
 <label>Welcome heading<input name="headline" maxlength="100" placeholder="Welcome to Apostle Paul Gospel" value="<?=fieldValue('headline')?>"></label>
@@ -404,14 +417,14 @@ foreach($all as $post){
 </details>
 <div id="brandStatus" role="status"></div>
 <button name="action" value="identity">Save ministry details</button></form></details>
-<details class="insights"><summary>Audience activity · Last 7 days</summary>
+<?php endif;if(!$mediaOnly):?><details class="insights"><summary>Audience activity · Last 7 days</summary>
 <small>Includes today in Lagos. Change compares actions with the previous seven days. A visitor can count more than once.</small>
 <?php if(!$numbers):?><p>No activity data available yet.</p><?php else:?>
 <table><thead><tr><th>Activity</th><th>Total</th><th>Change</th></tr></thead><tbody>
 <?php foreach($metrics as $k=>$label):$n=(int)($numbers[$k]['recent']??0);$diff=$n-(int)($numbers[$k]['prior']??0);?>
 <tr><td><?=$label?></td><td><?=$n?></td><td><?=$diff>0?'+':''?><?=$diff?></td></tr>
 <?php endforeach?></tbody></table><?php endif?></details>
-<p><a href="ministry.php?manage=1">Events, broadcasts, announcements and analytics →</a></p><p><a href="community.php?review=1">Members, backups and comments →</a></p><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
+<p><a href="ministry.php?manage=1">Events, broadcasts, announcements and analytics →</a></p><?php endif;if($isOwner):?><p><a href="community.php?review=1">Members, backups and comments →</a></p><?php endif?><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
 <section id="new"><h2>New publication</h2>
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
 <label>Section<select name="type"><option>Teachings</option><option>Scripture</option><option>Videos</option><option>Music</option><option>Books</option></select></label>
@@ -437,9 +450,9 @@ foreach($all as $post){
 <p><small>Only publish material you can share publicly. Drafts remain private until published.</small></p>
 <button type="button" id="previewPost" class="alt">Preview publication ↗</button>
 <dialog id="sample"><button type="button" id="closeSample">Close preview</button><div></div></dialog>
-<details><summary>Schedule a release</summary><label>Release time in Lagos (WAT)<input type="datetime-local" name="release"></label><button name="action" value="schedule">Schedule publication</button></details>
+<?php if(!$mediaOnly):?><details><summary>Schedule a release</summary><label>Release time in Lagos (WAT)<input type="datetime-local" name="release"></label><button name="action" value="schedule">Schedule publication</button></details><?php endif?>
 <progress hidden id="meter" max="100" aria-label="Upload progress"></progress><div id="feedback" role="status"></div>
-<div class="pair"><button name="action" value="draft"  class="alt">Save draft</button><button name="action" value="publish">Publish now</button></div></form></section>
+<div class="pair"><button name="action" value="draft"  class="alt">Save draft</button><?php if(!$mediaOnly):?><button name="action" value="publish">Publish now</button><?php else:?><small>Editors or the owner can publish your draft.</small><?php endif?></div></form></section>
 <h2 id="manage">Manage posts</h2>
 <?php if(!$all):?><p>Your first publication will appear here.</p><?php else:?>
 <input type="search" id="filter" placeholder="Search title, category or section" aria-label="Search posts">
@@ -455,7 +468,7 @@ foreach($all as $post){
 <h2><?=esc($item['title'])?></h2>
 <small><?=$state?><?=$state==='Draft'?'':' · '.date('j M Y, H:i',$item['date']).' WAT'?></small></div></div>
 <?php if($state==='Published'):?><a href="./#post-<?=esc($item['id'])?>">View on site ↗</a><?php endif?>
-<form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=esc($item['id'])?>">
+<?php if(!$mediaOnly):?><form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=esc($item['id'])?>">
 <details><summary>Edit text</summary>
 <label>Title<input name="title" value="<?=esc($item['title'])?>" maxlength="100"></label>
 <label><input type="checkbox" name="featured" value="1" <?=!empty($item['featured'])?'checked':''?>> Feature on homepage</label>
@@ -466,7 +479,7 @@ foreach($all as $post){
 <?php if($state!=='Published'):?><details><summary><?=$state==='Scheduled'?'Change release time':'Schedule draft'?></summary>
 <label>Release time in Lagos (WAT)<input type="datetime-local" name="release" value="<?=$state==='Scheduled'?date('Y-m-d\TH:i',$item['date']):''?>"></label>
 <button name="action" value="reschedule">Save schedule</button></details><?php endif?>
-<button class="alt" name="action" value="toggle"><?=['Scheduled'=>'Cancel schedule and keep draft','Published'=>'Unpublish','Draft'=>'Publish now'][$state]?></button></form></section>
+<button class="alt" name="action" value="toggle"><?=['Scheduled'=>'Cancel schedule and keep draft','Published'=>'Unpublish','Draft'=>'Publish now'][$state]?></button></form><?php endif?></section>
 <?php endforeach?>
 <form method="post"><?=$hidden?><button name="action" value="logout">Sign out</button></form>
 <script nonce="<?=$nonce?>">
@@ -580,6 +593,7 @@ form.onsubmit=e=>{
  req.onerror=req.onabort=()=>{lock(false);feedback.textContent='Connection interrupted. Check Manage posts before retrying.'};
  req.send(data);
 };
+if($('#branding')){
 const branding=$('#branding'),brandFields=branding.elements;
 function brandText(){
  $('#brandPreview h2').textContent=brandFields.headline.value.trim()||'Welcome to Apostle Paul Gospel';
@@ -614,6 +628,7 @@ branding.onsubmit=async e=>{
  }catch{status.textContent='Could not confirm the save. Check your connection and sign-in.'}
  btn.disabled=false;
 };
+}
 function filterFiles(){
  let n=0;
  for(const card of document.querySelectorAll('.mediaCard')){
@@ -643,4 +658,4 @@ for(const button of document.querySelectorAll('[data-pick]'))button.onclick=()=>
 };
 if(location.hash==='#library')$('#library').open=true;
 </script>
-<?php endif?></html>
+<?php endif;endif?></html>
