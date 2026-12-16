@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notifications · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}body{--paper:#faf7ef;--ink:#112340;--gold:#82551b;--line:#d7cfbe;color:var(--ink);background:var(--paper);max-width:780px;margin:auto;padding:24px 5% 60px;padding-inline:min(5%,32px);font:16px/1.55 system-ui}
+.dark{--paper:#0b1629;--ink:#fff7eb;--gold:#f1c57f;--line:#3b4a62;color-scheme:dark}
+a{color:var(--gold);text-underline-offset:4px}header a{font:bold 19px Georgia;text-decoration:none}
+main{margin-top:24px;background:#112340;color:#fff9ed;border-radius:20px;padding:22px}
+h1{font:normal clamp(29px,6vw,40px) Georgia;margin:0 0 12px}main b{color:#f1c57f}nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row{justify-content:space-between}nav{margin:20px 0}button{cursor:pointer;border:1px solid var(--line);background:transparent;color:inherit;border-radius:24px;padding:10px 14px;font:600 14px system-ui;min-height:44px}
+button[aria-pressed=true],main button{background:#f1c57f;color:#112340;border-color:transparent}
+button:disabled{opacity:.55;cursor:auto}article{border-top:1px solid var(--line);padding:18px 4px;overflow-wrap:anywhere}
+article a:first-child{display:block;text-decoration:none;color:inherit}strong{display:block;font:normal 23px/1.25 Georgia;margin:6px 0}
+article a:hover strong{text-decoration:underline}small{color:var(--gold);font-size:14px}article .row{margin-top:10px}#messages{display:block;margin:16px 0;font-weight:bold}#messages[hidden]{display:none}footer{border-top:1px solid var(--line);padding-top:18px;font-size:14px}
+</style>
+<header><a href="./">← Apostle Paul Gospel</a></header>
+<main><h1>Notifications</h1><div class="row"><b role="status" id="total">Checking for updates…</b><button disabled id="mark">Mark all alerts read</button></div></main>
+<p id="status" role="status"></p><a href="community.php?social=messages" id="messages" hidden></a>
+<nav aria-label="Filter notifications"><button aria-pressed="true">All</button><button>Unread</button><button>Publications</button><button>Schedule</button><button>Community</button></nav>
+<div id="list"></div>
+<footer><p id="account"></p><p>Publications from the last 30 days and current ministry events appear here. Broadcast times follow the schedule. Import the calendar file to request a reminder 15 minutes before an event. Allow alerts in your calendar app.</p>
+<a href="community.php">Community</a> · <a href="ministry.php">Events &amp; live</a></footer>
+<script src="notifications.js"></script></html>
