@@ -86,7 +86,7 @@ if(!$manage&&isset($_GET['calendar'])){
  if(!$item){http_response_code(404);exit;}
  $url='https://apostlepaulgospel.online/ministry.php#event-'.$item['id'];
  header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="APG-event.ics"');
- foreach(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//APG//Events//EN','BEGIN:VEVENT','UID:event-'.$item['id'].'@apostlepaulgospel.online','DTSTAMP:'.gmdate('Ymd\THis\Z',$item['changed']),'DTSTART:'.gmdate('Ymd\THis\Z',$item['start']),'DTEND:'.gmdate('Ymd\THis\Z',$item['finish']),'SUMMARY:'.icalText($item['title']),'DESCRIPTION:'.icalText($item['details']."\n".$url),'URL:'.$url,'END:VEVENT','END:VCALENDAR'] as $line)icalLine($line);
+ foreach(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//APG//Events//EN','BEGIN:VEVENT','UID:event-'.$item['id'].'@apostlepaulgospel.online','DTSTAMP:'.gmdate('Ymd\THis\Z',$item['changed']),'DTSTART:'.gmdate('Ymd\THis\Z',$item['start']),'DTEND:'.gmdate('Ymd\THis\Z',$item['finish']),'SUMMARY:'.icalText($item['title']),'DESCRIPTION:'.icalText($item['details']."\n".$url),'URL:'.$url,'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:-PT15M','DESCRIPTION:Ministry event starts in 15 minutes','END:VALARM','END:VEVENT','END:VCALENDAR'] as $line)icalLine($line);
  exit;
 }
 if(!$manage)countEvent('schedule');
