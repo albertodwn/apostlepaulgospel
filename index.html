@@ -182,6 +182,7 @@ body:has(#player[open]){overflow:hidden}
 @media(max-width:830px){nav button{min-height:50px}nav{padding-inline:6px;box-shadow:0 -3px 18px #09183012}
 #minLinks{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:5px}
 #minLinks a{flex:none;min-height:44px;scroll-snap-align:start}#minLinks a:nth-child(2){border-color:var(--accent)}}
+@media(max-width:440px){#searchBox a{padding-inline:10px;font-size:13px}#bell:before{display:none}}
 </style>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
 <script>
@@ -190,7 +191,7 @@ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
 }
 </script>
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
-<main><div id="searchBox"><a href="community.php">Community</a><a href="notifications.html" id="bell" aria-label="Notifications"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7M10 20q2 3 4 0M12 2v2"/></svg><span hidden id="badge"></span></a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
+<main><div id="searchBox"><a href="dashboard.html">My dashboard</a><a href="community.php">Community</a><a href="notifications.html" id="bell" aria-label="Notifications"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7M10 20q2 3 4 0M12 2v2"/></svg><span hidden id="badge"></span></a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
 <dialog id="player" aria-labelledby="songTitle"><div class="playerBody">
 <div class="row"><small>Now playing</small><button id="minimize">Minimise ↓</button></div>
 <div id="record"></div>
