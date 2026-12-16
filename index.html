@@ -145,10 +145,45 @@ header{border-bottom:1px solid var(--line);margin-bottom:18px}
 #badge{background:#f1c57f;color:#112340;border-radius:20px;padding:2px 6px;font-size:12px}
 #searchBox #bell{display:inline-flex;gap:4px;align-items:center;padding:8px 12px}
 @media(max-width:540px){#finder{flex-basis:100%}#searchBox #bell{margin-left:auto}#bell:before{content:'Alerts'}}
+#bell svg{position:static;z-index:auto;width:21px;height:21px;mask-image:none}
+#dock #expand{width:100%;display:flex;align-items:center;justify-content:space-between;border:0;min-height:34px}
+#expand span{white-space:nowrap;font-size:13px}#expand b{min-width:0}
+#player{background:linear-gradient(155deg,#253b60,#0d192e 60%);color:#fff8eb;width:100%;max-width:none;height:100%;max-height:none;margin:0;border:0;padding:0;overscroll-behavior:contain}
+body:has(#player[open]){overflow:hidden}
+.playerBody{max-width:540px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom));text-align:center;overflow-wrap:anywhere}
+#player .row{justify-content:space-between}
+#player small,#songStatus,#songInfo{color:#f4ce90}
+#player button{border-color:#ffffff45;padding:10px 14px}
+#record{margin:20px auto 18px;width:min(58vw,32vh,310px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#121d30 0 3%,#f2c47a 3% 23%,transparent 23%),repeating-radial-gradient(circle,#10192a 0 4px,#364461 5px,#18253a 6px 9px);box-shadow:0 20px 40px #0004}
+#record img{width:100%;height:100%;object-fit:cover;border-radius:18px}
+#songTitle{font-size:clamp(25px,5vw,36px);margin-bottom:6px}
+#seek{width:100%;margin:16px 0 0;accent-color:#f1c57f;min-height:28px}
+.transport,.trackTools{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+#player #toggleSong,#player button[aria-pressed=true],.trackTools button[aria-pressed=true]{background:#f1c57f;color:#112340}
+#player #toggleSong{min-width:98px;font-size:18px}
+#songQueue>div{display:flex;align-items:center;border-top:1px solid #ffffff24;padding:8px 0;gap:6px}
+#songQueue button:first-child{flex:1;min-width:0;text-align:left;border:0;overflow-wrap:anywhere}
+#songQueue [aria-current=true]{color:#f1c57f}
+.trackTools{justify-content:flex-start}.trackTools button{padding:8px 10px;font-size:13px}
+#songLibrary{grid-column:1/-1;border:1px solid var(--line);padding:14px;border-radius:16px}
+#songLibrary button{margin:4px}#songLibrary small{display:block;letter-spacing:1px}
 </style>
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
-<main><div id="searchBox"><a href="community.php">Community</a><a href="notifications.html" id="bell" aria-label="Notifications">🔔 <span hidden id="badge"></span></a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
-<div id="dock" hidden><b class="trackName"></b><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
+<main><div id="searchBox"><a href="community.php">Community</a><a href="notifications.html" id="bell" aria-label="Notifications"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7M10 20q2 3 4 0M12 2v2"/></svg><span hidden id="badge"></span></a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
+<dialog id="player" aria-labelledby="songTitle"><div class="playerBody">
+<div class="row"><small>Now playing</small><button id="minimize">Minimise ↓</button></div>
+<div id="record"></div>
+<h2 id="songTitle"></h2><div id="songInfo"></div>
+<input type="range" id="seek" min="0" max="1000" value="0" aria-label="Playback position">
+<div class="row"><span id="elapsed">0:00</span><span id="duration">0:00</span></div>
+<div class="transport"><button onclick="skip(-1)" aria-label="Previous song">◀◀</button><button id="toggleSong">Play</button><button onclick="skip(1)" aria-label="Next song">▶▶</button></div>
+<div class="transport"><button id="shuffleQueue">Shuffle</button><button id="repeatSong">Repeat off</button></div>
+<div class="transport" id="songActions"></div>
+<p id="songStatus" role="status"></p>
+<div class="row"><h3>Play queue</h3><button id="clearQueue">Keep current only</button></div>
+<div id="songQueue"></div>
+</div></dialog>
+<div id="dock" hidden><button id="expand"><b class="trackName"></b><span>Now playing ↗</span></button><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
 <div id="minLinks"><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="community.php?social=feed&amp;kind=Testimony">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
 <div id="upcoming"></div><div id="view"></div><details id="reminders"><summary>Daily Scripture reminders</summary>
 <p>Choose a local time and import the calendar file once. The eight readings repeat in rotation. Allow alerts in your calendar app to get a daily reminder.</p>
@@ -396,27 +431,145 @@ function discover(){
  shelf(home,'Recently played',recent.map(id=>posts.find(x=>x.id===id&&x.type==='Music')).filter(Boolean).slice(0,3));
  row('New releases',posts.filter(x=>x.type!=='Scripture'));
 }
+const pickSong=s=>document.querySelector(s),player=pickSong('#player'),seek=pickSong('#seek');
+let repeatMode=0,library=null,savingSong=false,libraryRequest=0;
+const musicUrl='community.php?music=1';
+function songButton(parent,text,fn){
+ const b=element(parent,'button',text);b.onclick=fn;return b;
+}
+function musicNotice(text){
+ for(const el of document.querySelectorAll('#songStatus,#musicNotice'))el.textContent=text;
+}
+async function syncSongs(){
+ if(savingSong)return;
+ const request=++libraryRequest;
+ try{
+  const r=await fetch(musicUrl,{cache:'no-store'});if(!r.ok)throw Error();
+  const data=await r.json();
+  if(!Array.isArray(data.playlist))throw Error();
+  if(!data.account){
+   const local=JSON.parse(localStorage.getItem('apgMusic1')||'{}');
+   for(const k of ['playlist','save'])if(Array.isArray(local[k]))data[k]=local[k];
+  }
+  if(!savingSong&&libraryRequest===request){library=data;refreshSongs()}
+ }catch{musicNotice('Music library unavailable. Refresh to try again.')}
+}
+async function markSong(song,kind){
+ if(savingSong||!library)return;
+ savingSong=true;libraryRequest++;
+ const on=!library[kind].includes(song.id);
+ try{
+  if(library.account){
+   const res=await fetch(musicUrl,{method:'POST',body:new URLSearchParams({csrf:library.csrf,account:library.account,song:song.id,kind,on:on?'1':'0'})});
+   if(!res.ok)throw Error();
+   library=await res.json();
+  }else{
+   const next={...library,[kind]:on?[song.id,...library[kind]]:library[kind].filter(id=>id!==song.id)};
+   localStorage.setItem('apgMusic1',JSON.stringify(next));library=next;
+  }
+  refreshSongs();musicNotice(on?'Saved to '+(kind==='save'?'favourites.':'your playlist.'):'Removed from '+(kind==='save'?'favourites.':'your playlist.'));
+ }catch{musicNotice('Could not save. Check your sign-in or browser storage.')}
+ finally{savingSong=false}
+}
+function savedButtons(parent,song){
+ for(const kind of ['save','playlist']){
+  const btn=songButton(parent,'',()=>markSong(song,kind));
+  btn.dataset.mark=kind;btn.dataset.track=song.id;
+ }
+}
+function refreshSongs(){
+ for(const btn of document.querySelectorAll('[data-mark]')){
+  const k=btn.dataset.mark,active=!!library?.[k]?.includes(btn.dataset.track);
+  btn.disabled=!library;btn.setAttribute('aria-pressed',active);
+  btn.textContent=k==='save'?(active?'♥ Favourite':'♡ Favourite'):(active?'✓ In playlist':'+ Playlist');
+ }
+ const box=pickSong('#songLibrary');
+ if(!box)return;
+ box.querySelector('small').textContent=library?(library.account?'Synced with Community':'Saved in this browser · Sign in to Community to sync new saves'):'Loading your library…';
+ for(const kind of ['playlist','save']){
+  const songs=(library?.[kind]||[]).map(id=>posts.find(x=>x.id===id&&x.type==='Music')).filter(Boolean);
+  const btn=box.querySelector('[data-list='+kind+']');
+  btn.textContent=(kind==='save'?'Favourites':'My playlist')+' · '+songs.length;
+  btn.disabled=!songs.length;
+  btn.onclick=()=>{playTrack(songs[0],songs);openPlayer()};
+ }
+}
+function openPlayer(){if(!player.open){player.showModal();player.scrollTop=0}}
+pickSong('#expand').onclick=openPlayer;
+pickSong('#minimize').onclick=()=>player.close();
+function paintQueue(){
+ const box=pickSong('#songQueue');box.replaceChildren();
+ for(const b of dock.querySelectorAll('.skip'))b.hidden=queue.length<2;
+ pickSong('#clearQueue').disabled=queue.length<2;
+ pickSong('#shuffleQueue').disabled=queue.length<2;
+ queue.forEach((song,i)=>{
+  const row=element(box,'div');
+  const btn=songButton(row,(current===song.id?'▶ ':'')+song.title,()=>playTrack(song,queue));
+  btn.setAttribute('aria-current',current===song.id);
+  if(current!==song.id){
+   if(i>0)songButton(row,'↑',()=>{[queue[i],queue[i-1]]=[queue[i-1],queue[i]];paintQueue()}).setAttribute('aria-label','Move up '+song.title);
+   songButton(row,'×',()=>{queue.splice(i,1);paintQueue()}).setAttribute('aria-label','Remove '+song.title);
+  }
+ });
+}
+function playNext(song){
+ if(!current){playTrack(song,[song]);return}
+ if(current===song.id){openPlayer();return}
+ queue=queue.filter(x=>x.id!==song.id);queue.splice(queue.findIndex(x=>x.id===current)+1,0,song);
+ paintQueue();musicNotice('Playing next · '+song.title);openPlayer();
+}
+function drawSong(track){
+ pickSong('#songTitle').textContent=track.title;
+ pickSong('#songInfo').textContent=track.category||'Apostle Paul Gospel';
+ const art=pickSong('#record');art.replaceChildren();
+ if(track.cover){const img=element(art,'img');img.alt='';img.onerror=()=>img.remove();img.src='panel.php?cover='+encodeURIComponent(track.id)}
+ const tools=pickSong('#songActions');tools.replaceChildren();savedButtons(tools,track);
+ musicNotice('');refreshSongs();paintQueue();
+}
 function playTrack(track,tracks){
  if(!track)return;
- queue=tracks;current=track.id;
+ queue=[...tracks];current=track.id;
  const url='panel.php?media='+encodeURIComponent(track.id);
- if(audio.getAttribute('src')!==url)audio.src=url;
+ if(audio.getAttribute('src')!==url)audio.src=url;else audio.currentTime=0;
  dock.hidden=false;dock.querySelector('b').textContent=track.title;
- for(const b of dock.querySelectorAll('.skip'))b.hidden=queue.length<2;
- audio.play().catch(()=>{if(current===track.id)dock.querySelector('b').textContent='Press play to retry · '+track.title});
+ drawSong(track);
+ audio.play().catch(()=>{if(current===track.id&&audio.paused)musicNotice('Playback unavailable. Press play to retry.')});
 }
 audio.addEventListener('playing',()=>{
  if(!current)return;
  recent=[current,...recent.filter(id=>id!==current)].slice(0,8);
  try{localStorage.apgHistory=JSON.stringify(recent)}catch{}
- discover();
+ discover();musicNotice('');
 });
 function skip(amount,auto=false){
  const pos=queue.findIndex(item=>item.id===current);
- if(!queue.length||auto&&pos===queue.length-1)return;
- playTrack(queue[(pos+amount+queue.length)%queue.length],queue)
+ if(pos<0||auto&&repeatMode===0&&pos===queue.length-1)return;
+ playTrack(queue[auto&&repeatMode===2?pos:(pos+amount+queue.length)%queue.length],queue)
 }
 audio.onended=()=>skip(1,true);
+audio.onerror=()=>{if(current)musicNotice('Unable to play this recording. Check the connection and try again.')};
+function songTime(n){return Number.isFinite(n)?Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0'):'0:00'}
+function progressSong(){
+ pickSong('#elapsed').textContent=songTime(audio.currentTime);pickSong('#duration').textContent=songTime(audio.duration);
+ seek.disabled=!Number.isFinite(audio.duration)||audio.duration<=0;
+ seek.value=seek.disabled?0:audio.currentTime/audio.duration*1000;
+ seek.setAttribute('aria-valuetext',songTime(audio.currentTime)+' of '+songTime(audio.duration));
+ pickSong('#toggleSong').textContent=audio.paused?'Play':'Pause';
+}
+for(const ev of ['timeupdate','durationchange','pause','play','ended','emptied'])audio.addEventListener(ev,progressSong);
+seek.oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=audio.duration*seek.value/1000};
+pickSong('#toggleSong').onclick=()=>audio.paused?audio.play().catch(()=>musicNotice('Could not play this track.')):audio.pause();
+pickSong('#repeatSong').onclick=e=>{
+ repeatMode=(repeatMode+1)%3;e.currentTarget.textContent=['Repeat off','Repeat all','Repeat one'][repeatMode];
+ e.currentTarget.setAttribute('aria-pressed',repeatMode!==0);
+};
+pickSong('#clearQueue').onclick=()=>{queue=queue.filter(t=>t.id===current);paintQueue()};
+pickSong('#shuffleQueue').onclick=()=>{
+ const rest=queue.filter(t=>t.id!==current);
+ for(let i=rest.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rest[i],rest[j]]=[rest[j],rest[i]]}
+ queue=[queue.find(t=>t.id===current),...rest];paintQueue();musicNotice('Queue shuffled.');
+};
+window.addEventListener('pageshow',e=>{if(e.persisted&&library)syncSongs()});
 function decorate(){
  if(page===0){
   welcome();
@@ -478,12 +631,27 @@ function showPosts(){
    if(document.querySelector('footer .feedError'))document.querySelector('#emptyVideos').textContent='Videos could not load. Refresh to try again.';else if(loaded&&!list.length)document.querySelector('#emptyVideos').textContent='The first video will appear here once published.';
    if(selected&&pos<0&&loaded){const info=document.createElement('p');info.textContent='This video is unavailable.';view.querySelector('h1').after(info)}
  }
- if(!list.length)return;
+ if(!list.length){
+  if(page===2&&loaded&&!document.querySelector('footer .feedError')&&!pickSong('#emptyMusic')){
+   const empty=document.createElement('div');empty.id='emptyMusic';empty.className='daily';
+   const text=element(empty,'div');element(text,'small','Music library');
+   element(text,'h2','Waiting for the first release');
+   element(text,'p','When a song is published, tap Play track to open the player, save favourites and build your playlist.');
+   element(empty,'a','Check alerts ↗').href='notifications.html';
+   view.querySelector('h1').after(empty);
+  }
+  return;
+ }
  const box=document.createElement('div');
  box.className=page>=2?'posts gallery '+pages[page]:'posts';
  const add=(parent,tag,text)=>{
    const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
  };
+ if(page===2){
+   const lib=add(box,'div');lib.id='songLibrary';
+   add(lib,'small');for(const k of ['playlist','save'])add(lib,'button').dataset.list=k;
+   const msg=add(lib,'div');msg.id='musicNotice';msg.setAttribute('role','status');
+ }
  if(page===2&&list.length>1){
    const tools=add(box,'div');tools.className='row';
    const all=add(tools,'button','▶  Play all');
@@ -554,7 +722,9 @@ function showPosts(){
    if(page===2){
      const play=add(article,'button','▶  Play track');
      play.className='playButton';
-     play.onclick=()=>playTrack(item,list.filter(x=>!document.getElementById('post-'+x.id).hidden));
+     play.onclick=()=>{playTrack(item,list.filter(x=>!document.getElementById('post-'+x.id).hidden));openPlayer()};
+     const tools=add(article,'div');tools.className='trackTools';savedButtons(tools,item);
+     songButton(tools,'Play next',()=>playNext(item));
    }
    if(page===3&&item.excerpt){
      const details=add(article,'details','');add(details,'summary','Read preview');add(details,'p',item.excerpt);
@@ -582,6 +752,7 @@ function showPosts(){
  }
  if(page<2)view.querySelector(page?'h1':'#discover').after(box);
  else view.querySelector('article').replaceWith(box);
+ if(page===2){refreshSongs();syncSongs()}
  const target=targetPost();
  if(target){
    const card=document.getElementById('post-'+target.id);
