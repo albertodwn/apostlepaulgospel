@@ -104,6 +104,26 @@ function back($msg=''){global $self;$_SESSION['notice']=$msg;header('Location: '
 function linkPost($key){return './#post-'.$key;}
 define('APG_COMMUNITY',true);
 require __DIR__.'/social.php';
+if(isset($_GET['dashboard'])){
+ header('Content-Type: application/json; charset=utf-8');
+ $catalog=[];$music=['save'=>[],'playlist'=>[]];$saved=[];$verses=[];
+ foreach($posts as $item){
+  if(in_array($item['type'],['Music','Books'],true))$catalog[$item['id']]=[$item['type'],$item['title']];
+ }
+ if($uid){
+  foreach(queryDb("SELECT post,kind FROM marks WHERE uid=? AND kind IN ('save','playlist') ORDER BY created DESC,rowid DESC",$uid) as $mark){
+   $key=$mark['post'];if(!isset($posts[$key]))continue;
+   if($posts[$key]['type']==='Music')$music[$mark['kind']][]=$key;
+   elseif($mark['kind']==='save')$saved[]=['id'=>$key,'title'=>$posts[$key]['title'],'type'=>$posts[$key]['type']];
+  }
+  if(one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bible_study'")){
+   $study=one('SELECT items FROM bible_study WHERE uid=?',$uid);
+   foreach(json_decode($study['items']??'{}',true)?:[] as $ref=>$v)
+    $verses[$ref]=['h'=>!empty($v['h']),'b'=>!empty($v['b']),'note'=>($v['note']??'')!==''];
+  }
+ }
+ exit(json_encode(['handle'=>$me['handle']??null,'avatar'=>$me['avatar']??null,'catalog'=>(object)$catalog,'music'=>$music,'saved'=>$saved,'verses'=>(object)$verses]));
+}
 if(isset($_GET['music'])){
  header('Content-Type: application/json; charset=utf-8');
  if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -374,7 +394,7 @@ input[type=checkbox]{display:inline;width:18px;height:18px;vertical-align:middle
 #sync:empty{display:none}.socialNav{position:sticky;top:0;background:#faf7ef;padding:8px 0;z-index:2}
 @media(max-width:520px){.socialNav{position:fixed;bottom:0;top:auto;left:0;right:0;gap:4px;padding:7px 5px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #ded6ca}.socialNav a{font-size:12px;padding:12px 4px}body{padding-bottom:calc(134px + env(safe-area-inset-bottom))}}
 </style>
-<nav><a href="./">← Apostle Paul Gospel</a><a href="bible.html">Bible reader</a><a href="notifications.html">Notifications</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
+<nav><a href="./">← Apostle Paul Gospel</a><a href="dashboard.html">My dashboard</a><a href="bible.html">Bible reader</a><a href="notifications.html">Notifications</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
 <header><small>APOSTLE PAUL GOSPEL</small><h1><?=$mod?'Community dashboard':($post?h($post['title']):'Community')?></h1>
 <?php if($post):?><a href="<?=linkPost($id)?>">Open <?=h($post['type'])?> ↗</a><?php elseif(!$mod):?><?=$me?'@'.h($me['handle']):'Save favourites and join the conversation.'?><?php endif?></header>
 <?php if(!empty($_SESSION['notice'])){echo '<aside role="status">'.h($_SESSION['notice']).'</aside>';unset($_SESSION['notice']);}?>
@@ -521,7 +541,7 @@ if(!isset($posts[$note['post']]))continue;$n++;?>
 <label>New password (12–72 bytes)<input type="password" name="new" minlength="12" maxlength="72" autocomplete="new-password" required></label>
 <button name="action" value="reset">Reset password</button></form></details></section>
 <?php elseif(!$post):?>
-<section><h2>Account settings</h2>
+<section id="settings"><h2>Account settings</h2>
 <small><?=$security['recovery']?'Recovery code enabled':'Generate a recovery code below'?> · <?=$security['email']?'Email verified':'No verified email'?></small>
 <details <?=one("SELECT uid FROM codes WHERE uid=? AND purpose='verify' AND expires>?",$uid,time())?'open':''?>><summary>Recovery email</summary>
 <?php if($security['email']):?><p><?=h($security['email'])?></p><?php endif?>
@@ -553,7 +573,7 @@ $key=$mark['post'];if(!isset($posts[$key]))continue;$n++;?>
 <?php if($kind==='playlist'):?><audio controls preload="none" src="panel.php?media=<?=$key?>"></audio><?php endif?></article>
 <?php endforeach;if(!$n)echo 'Nothing saved yet.';?></section>
 <?php endforeach;?>
-<form method="post"><?=$hidden?><button name="action" value="logout">Sign out of Community</button></form>
+<form id="signout" method="post"><?=$hidden?><button name="action" value="logout">Sign out of Community</button></form>
 <?php endif?>
 <?php if(!$mod&&$post):?>
 <section><h2>Discussion</h2>
