@@ -29,9 +29,10 @@ article,.tile{border:1px solid var(--line);padding:24px;border-radius:16px;text-
 h3{font-size:26px}p{max-width:64ch}footer{border-top:1px solid var(--line);padding:20px 0;font-size:13px}
 @media(max-width:830px){nav{order:3;width:100%;justify-content:space-between}nav button{padding:8px 3px;font-size:13px}header{padding:16px 0 10px}strong{font-size:20px}blockquote{max-width:none}svg{height:155px;width:100%}.hero{padding-bottom:148px}.hero .row{margin-top:20px}.hero button{padding:9px 12px}.grid.topics{grid-template-columns:1fr 1fr}.tile{padding:18px;font-size:22px}h2{font-size:28px}}
 @media(max-width:830px){svg{height:100%;max-height:310px;bottom:-95px;mask-image:linear-gradient(transparent,#000 37%)}}
+article{min-width:0;overflow-wrap:anywhere}article p{white-space:pre-wrap}audio{width:100%}.posts{display:grid;gap:18px;margin:22px 0}.posts article{border-left:4px solid #deb36e}.posts a{display:inline-block}.posts article:first-child{background:#a5813010}footer a{display:inline-block}
 </style>
 <header><strong><span aria-hidden="true" style="display:inline-block;width:15px;height:20px;background:linear-gradient(currentColor,currentColor) center/3px 100% no-repeat,linear-gradient(currentColor,currentColor) 0 30%/100% 3px no-repeat"></span>Apostle Paul Gospel</strong><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
-<main><div id="view"></div><footer>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
+<main><div id="view"></div><footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
 <template id="land">
 <svg viewBox="0 0 520 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs><radialGradient id="sky" cx=".7" cy=".58" r=".62"><stop stop-color="#ebad66"/><stop offset=".54" stop-color="#405170"/><stop offset="1" stop-color="#112340"/></radialGradient><linearGradient id="fade"><stop stop-color="#112340"/><stop offset=".52" stop-color="#112340" stop-opacity="0"/></linearGradient></defs>
@@ -56,8 +57,9 @@ const readings=[
 ['Purpose','1 Thessalonians 5:21','Prove all things; hold fast that which is good.']
 ];
 const pages=['Scripture','Teachings','Music','Books'],nav=document.querySelector('nav'),view=document.querySelector('#view'),mode=document.querySelector('#mode');
+let posts=[];
 let page=0,i=0,left=20,playing=false,saved=[];
-try{saved=JSON.parse(localStorage.apgSaved||'[]');document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
+try{saved=JSON.parse(localStorage.apgSaved||'[]').filter(n=>Number.isInteger(n)&&readings[n]);document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
 function theme(){mode.textContent=document.body.classList.contains('dark')?'Light':'Dark'}
 theme();mode.onclick=()=>{document.body.classList.toggle('dark');theme();try{localStorage.apgDark=document.body.classList.contains('dark')}catch{}};
 function go(n){page=n;playing=false;render()}
@@ -74,7 +76,37 @@ if(!page)view.innerHTML=`<div class="hero">${document.querySelector('#land').inn
 if(page===1)view.innerHTML='<section><small>Study the letters</small><h1>Teachings</h1><div class="grid">'+readings.slice(0,4).map(([topic,ref,v,title,body],n)=>`<article><small>${topic}</small><h3>${title}</h3><p>${body}</p><button onclick="read(${n})">${ref} ↗</button></article>`).join('')+'</div></section>';
 if(page===2)view.innerHTML='<section><small>Afro-gospel</small><h1>Music</h1><article><small>Song in development</small><h2>God Sharpens God</h2><p>What sound does iron make when it meets iron? A song idea about the way we shape one another, told through Nigerian Pidgin and parables.</p><p>No recording is available yet.</p></article></section>';
 if(page===3)view.innerHTML='<section><small>Reading room</small><h1>Books</h1><article><small>Featured manuscript</small><h2>2nd Birth</h2><p>“Man is born, God is reborn.”</p><p>A collection of reflections on humility and spiritual renewal through parables.</p><a href="https://truthtalker.gumroad.com/l/plkpa" target="_blank" rel="noopener">View Gumroad listing ↗</a></article></section>';
+showPosts();
 }
+function showPosts(){
+ const list=posts.filter(post=>post.type===pages[page]);
+ if(!list.length)return;
+ const box=document.createElement('div');
+ box.className='posts';
+ const add=(parent,tag,text)=>{
+   const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+ };
+ if(page===0)add(box,'h2','New scripture readings');
+ for(const item of list){
+   const article=add(box,'article','');
+   add(article,'small',new Date(item.date*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}));
+   add(article,'h3',item.title);
+   if(item.body)add(article,'p',item.body);
+   const url='panel.php?media='+encodeURIComponent(item.id);
+   if(page===2){
+     const audio=add(article,'audio','');audio.controls=true;audio.preload='none';audio.src=url;
+     audio.setAttribute('aria-label',item.title);
+     audio.onplay=()=>box.querySelectorAll('audio').forEach(other=>{if(other!==audio)other.pause()});
+   }
+   if(page===3)add(article,'a','Download PDF ↓').href=url;
+ }
+ if(page<2)view.querySelector(page?'h1':'.hero').after(box);
+ else view.querySelector('article').replaceWith(box);
+}
+if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-store'})
+ .then(r=>{if(!r.ok)throw Error();return r.json()})
+ .then(data=>{if(Array.isArray(data)){posts=data;showPosts()}})
+ .catch(()=>{const note=document.createElement('p');note.textContent='New publications could not load. Refresh to try again.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render()
 </script></html>
