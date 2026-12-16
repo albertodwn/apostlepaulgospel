@@ -107,11 +107,22 @@ header{border-bottom:1px solid var(--line);margin-bottom:18px}
 @media(max-width:930px){header{gap:6px}.brand strong{font-size:19px}nav button{padding-inline:10px}}
 @media(max-width:830px){#dock{bottom:calc(76px + env(safe-area-inset-bottom))}nav button{padding-inline:0}.brand img{width:41px;height:41px}header{margin-bottom:14px}}
 @media(max-width:620px){.daily,.release{grid-template-columns:1fr}.daily button{justify-self:start}.release .artwork.Music{width:205px;margin:auto}.release{gap:22px}.deck{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.deck a{padding:10px}.deck h3{font-size:19px}.deck small{font-size:10px;letter-spacing:1px}.deck a:only-child{grid-column:1/-1}.deck .artwork,.deck img{height:115px;font-size:22px}.shelf h2{font-size:26px}.gallery article>img,.gallery article>.artwork{max-width:300px;margin-inline:auto}.gallery.Books article>.artwork{max-width:175px}}
+#minLinks{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+#minLinks a{padding:8px 12px;font-size:13px;min-height:38px;display:flex;align-items:center}
+#minLinks a:first-child{background:#f1c57f;color:#112340}
+#upcoming a{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 16px;border-radius:14px;background:#d6ab5c18;overflow-wrap:anywhere}
+#upcoming span:last-child:not(:nth-child(2)){margin-left:auto;font-weight:400}
+#reminders{margin:22px 0;border-top:1px solid var(--line);padding-top:16px}summary{cursor:pointer}#atTime{background:var(--paper);color:var(--ink);padding:10px;border-radius:12px;font-size:16px;border:1px solid var(--line)}
+@media(max-width:520px){#minLinks{display:grid;grid-template-columns:1fr 1fr}#minLinks a{justify-content:center;min-height:44px}}
 </style>
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
 <main><div id="searchBox"><a href="community.php">Community</a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
 <div id="dock" hidden><b class="trackName"></b><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
-<div id="view"></div><footer><details style="margin-bottom:18px"><summary style="cursor:pointer;font-size:16px">Install Apostle Paul Gospel</summary>
+<div id="minLinks"><a href="ministry.php">Events &amp; live</a><a href="community.php?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="community.php?social=feed&amp;kind=Testimony">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
+<div id="upcoming"></div><div id="view"></div><details id="reminders"><summary>Daily Scripture reminders</summary>
+<p>Choose a local time and import the calendar file once. The eight readings repeat in rotation. Allow alerts in your calendar app to get a daily reminder.</p>
+<form class="row" id="calendarForm"><label>Time <input type="time" value="07:00" id="atTime" required></label><button>Download calendar</button></form></details>
+<footer><details style="margin-bottom:18px"><summary style="cursor:pointer;font-size:16px">Install Apostle Paul Gospel</summary>
 <p>On iPhone, open this page in Safari, tap Share and choose Add to Home Screen. If offered, turn on Open as Web App.</p>
 <p>On Android, open the browser menu and choose Install app or Add to Home screen. An internet connection is required.</p>
 <button id="install" hidden>Install app</button></details><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
@@ -160,7 +171,7 @@ function go(n){
  history.replaceState(null,'','#'+pages[n].toLowerCase());render();scrollTo(0,0);
 }
 function read(n){
- if(location.hash.startsWith('#post-'))history.replaceState(null,'','#scripture');
+ if(location.hash==='#reminders'||location.hash.startsWith('#post-'))history.replaceState(null,'','#scripture');
  i=(n+readings.length)%readings.length;left=20;
  if(page!==0){go(0);return}
  render()
@@ -209,6 +220,57 @@ function shelf(parent,title,items){
   element(card,'h3',item.title);if(title==='Trending this week')element(card,'small',item.weekLikes+(item.weekLikes===1?' like':' likes')+' · 7 days');
  }
 }
+function countActivity(key){
+ if(!location.protocol.startsWith('http'))return;
+ fetch('ministry.php?metric='+key,{method:'POST',headers:{'X-APG':'1'},keepalive:true}).catch(()=>{})
+}
+countActivity('home');
+document.addEventListener('click',event=>{
+ if(event.target.closest('a[href^="panel.php?media="]'))countActivity('pdf');
+ if(event.target.closest('.posts button')?.textContent.includes('Watch video'))countActivity('video');
+});
+document.addEventListener('playing',event=>{
+ if(event.target.tagName==='VIDEO')countActivity('video');
+ if(event.target.tagName==='AUDIO')countActivity('music');
+},true);
+function refreshSchedule(){
+ if(document.hidden||!location.protocol.startsWith('http'))return;
+ fetch('ministry.php?summary=1',{cache:'no-store'}).then(r=>r.json()).then(rows=>{
+  const box=document.querySelector('#upcoming');box.replaceChildren();
+  for(const row of rows){
+   const a=element(box,'a');a.href='ministry.php#event-'+row.id;
+   element(a,'small',row.kind);
+   element(a,'span',row.title);
+   if(row.kind!=='Announcement')element(a,'span',row.start*1000<=Date.now()?'Scheduled now':new Date(row.start*1000).toLocaleString());
+  }
+ }).catch(()=>{});
+}
+refreshSchedule();setInterval(refreshSchedule,60000);
+const reminder=document.querySelector('#reminders');
+if(location.hash==='#reminders'){reminder.open=true;requestAnimationFrame(()=>reminder.scrollIntoView())}
+document.querySelector('#calendarForm').onsubmit=ev=>{
+ ev.preventDefault();
+ const [hour,minute]=document.querySelector('#atTime').value.split(':').map(Number);
+ const start=new Date();start.setHours(hour,minute,0,0);
+ if(start<=new Date())start.setDate(start.getDate()+1);
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//APG//Daily scripture//EN'];
+ const pad=n=>String(n).padStart(2,'0');
+ for(let i=0;i<readings.length;i++){
+  const d=new Date(start);d.setDate(d.getDate()+i);
+  const day=Math.floor((d.getTime()-d.getTimezoneOffset()*60000)/86400000)%readings.length;
+  const r=readings[day];
+  lines.push('BEGIN:VEVENT','UID:apg-reading-'+day+'@apostlepaulgospel.online','DTSTAMP:'+stamp,
+   'DTSTART:'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'T'+pad(hour)+pad(minute)+'00',
+   'DURATION:PT5M','RRULE:FREQ=DAILY;INTERVAL='+readings.length,'TRANSP:TRANSPARENT',
+   'SUMMARY:Daily Scripture - '+r[1],'DESCRIPTION:'+r[3]+' - https://apostlepaulgospel.online/',
+   'URL:https://apostlepaulgospel.online/','BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M','DESCRIPTION:Read '+r[1],'END:VALARM','END:VEVENT');
+ }
+ lines.push('END:VCALENDAR','');
+ const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download='APG-daily-scripture.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+};
+
 function discover(){
  const home=document.querySelector('#discover');
  if(!home)return;
@@ -282,7 +344,7 @@ if(!page)view.innerHTML=`<div class="hero">${document.querySelector('#land').inn
 <h2>Saved verses</h2><div class="grid">${saved.map(n=>tile(n,readings[n][1])).join('')||'Tap Save to keep a verse in this browser.'}</div></section>`;
 if(page===1)view.innerHTML='<section><small>Study the letters</small><h1>Teachings</h1><div class="grid">'+readings.map(([topic,ref,v,title,body],n)=>`<article><small>${topic}</small><h3>${title}</h3><p>${body}</p><button onclick="read(${n})">${ref} ↗</button></article>`).join('')+'</div></section>';
 if(page===2)view.innerHTML='<section><small>Afro-gospel</small><h1>Music</h1><article><small>Song in development</small><h2>God Sharpens God</h2><p>What sound does iron make when it meets iron? A song idea about the way we shape one another, told through Nigerian Pidgin and parables.</p><p>No recording is available yet.</p></article></section>';
-if(page===3)view.innerHTML='<section><small>Reading room</small><h1>Books</h1><article><small>Featured manuscript</small><h2>2nd Birth</h2><p>“Man is born, God is reborn.”</p><p>A collection of reflections on humility and spiritual renewal through parables.</p><a href="https://truthtalker.gumroad.com/l/plkpa" target="_blank" rel="noopener">View Gumroad listing ↗</a></article></section>';
+if(page===3)view.innerHTML='<section><small>Reading room</small><h1>Books</h1><article><small>Featured manuscript</small><h2>2nd Birth</h2><p>“Man is born, God is reborn.”</p><p>A collection of reflections on humility and spiritual renewal through parables.</p><p>The free PDF will appear here when published.</p></article></section>';
 if(page===4)view.innerHTML='<section class="videoList"><small>Watch &amp; share</small><h1>Videos</h1><article><h3>Gospel videos</h3><p id="emptyVideos">Loading videos…</p></article></section>';
 decorate();showPosts();
 }
@@ -297,7 +359,7 @@ function route(){
  return Math.max(0,pages.findIndex(name=>name.toLowerCase()===location.hash.slice(1)));
 }
 page=route();
-window.addEventListener('hashchange',()=>{page=route();playing=false;clearSearch();render()});
+window.addEventListener('hashchange',()=>{if(location.hash==='#reminders'){reminder.open=true;reminder.scrollIntoView();return}page=route();playing=false;clearSearch();render()});
 function showPosts(){
  discover();
  const list=posts.filter(post=>post.type===pages[page]);
@@ -373,7 +435,7 @@ function showPosts(){
      };
      share.onclick=async()=>{
        if(!navigator.share)return copy.click();
-       try{await navigator.share({title:item.title,url:link.href})}
+       try{await navigator.share({title:item.title,url:link.href});countActivity('share')}
        catch(err){if(err.name!=='AbortError')copy.click()}
      };
      if(yt){
