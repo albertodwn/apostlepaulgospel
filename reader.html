@@ -162,7 +162,8 @@ async function start(){
  state.marks=state.marks.filter(n=>Number.isInteger(n)&&n>=1&&n<=doc.numPages);
  number.max=doc.numPages;$('#pages').textContent='/ '+doc.numPages;$('progress').max=doc.numPages;
  stage.hidden=$('#saved').hidden=false;status.hidden=true;
- show(Math.min(doc.numPages,Math.max(1,state.page)));
+ const target=Number(new URLSearchParams(location.hash.slice(1)).get('page'));
+ show(Number.isInteger(target)&&target>0&&target<=doc.numPages?target:Math.min(doc.numPages,Math.max(1,state.page)));
 }
 start().catch(()=>{status.textContent=$('#pdf').hidden?'Could not load books. Check your connection and reload.':'This PDF could not open here. Download it to read on your device.'});
 </script></html>
