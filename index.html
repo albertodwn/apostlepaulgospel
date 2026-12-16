@@ -118,7 +118,7 @@ header{border-bottom:1px solid var(--line);margin-bottom:18px}
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
 <main><div id="searchBox"><a href="community.php">Community</a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
 <div id="dock" hidden><b class="trackName"></b><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
-<div id="minLinks"><a href="bible.html">Read the Bible</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="community.php?social=feed&amp;kind=Testimony">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
+<div id="minLinks"><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="community.php?social=feed&amp;kind=Testimony">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
 <div id="upcoming"></div><div id="view"></div><details id="reminders"><summary>Daily Scripture reminders</summary>
 <p>Choose a local time and import the calendar file once. The eight readings repeat in rotation. Allow alerts in your calendar app to get a daily reminder.</p>
 <form class="row" id="calendarForm"><label>Time <input type="time" value="07:00" id="atTime" required></label><button>Download calendar</button></form></details>
@@ -319,6 +319,7 @@ function decorate(){
   element(body,'small','Daily devotional · '+topic);
   element(body,'h2',title);element(body,'p',reflection);
   element(daily,'button',ref+' ↗').onclick=()=>{read(dailyIndex);scrollTo(0,0)};
+  const walk=element(body,'a','Reading plans & prayer journal ↗');walk.href='journey.html#plans';
   view.querySelector('.hero').after(daily);
 
   const home=document.createElement('div');home.id='discover';daily.after(home);
