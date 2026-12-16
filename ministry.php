@@ -7,7 +7,7 @@ $nonce=bin2hex(random_bytes(16));
 header('Cache-Control: private, no-store');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
-header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; connect-src 'self'; script-src 'nonce-$nonce'; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 $dir=dirname(__DIR__).'/.apg-content';
 function e($x){return htmlspecialchars((string)$x,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function q($sql,...$params){global $db;$st=$db->prepare($sql);$st->execute($params);return $st;}
@@ -106,6 +106,11 @@ button,.action{background:#112340;color:white;cursor:pointer;text-decoration:non
 .alt{background:#faf7ef;color:#112340}iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px}
 p{white-space:pre-wrap}.clock{font-weight:600;color:#805620}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:8px;margin:14px 0}
 .stats div{padding:14px;background:#faf7ef;border-radius:12px;font-size:14px}.stats b{display:block;font:30px Georgia}
+.room{border-top:1px solid #d9d1be;padding-top:16px;margin-top:20px}
+.room summary{font:bold 22px Georgia}.room p{margin:8px 0}
+.messages{max-height:22rem;overflow:auto}.messages article{border-left:3px solid #e5bd75;padding:8px 14px;background:#faf7ef;margin:12px 0;border-radius:0 12px 12px 0}
+.room textarea{resize:vertical}.room [role=status]{color:#75501f;font-weight:600}
+.clock{font-variant-numeric:tabular-nums}
 </style>
 <nav><a href="./">← Apostle Paul Gospel</a><a href="<?=$manage?'panel.php':'community.php?social=feed'?>"><?=$manage?'Publishing panel':'Community'?></a></nav>
 <header><small>APOSTLE PAUL GOSPEL</small><h1><?=$manage?'Ministry dashboard':'Events & broadcasts'?></h1><?=$manage?'Schedule in Lagos time (WAT, UTC+1).':'Gather for worship, prayer and teaching.'?></header>
@@ -123,7 +128,8 @@ p{white-space:pre-wrap}.clock{font-weight:600;color:#805620}.stats{display:grid;
 <label>Starts · Lagos time<input name="start" type="datetime-local" value="<?=date('Y-m-d\TH:i',$edit['start']??$now)?>" required></label>
 <label>Ends · Lagos time<input name="finish" type="datetime-local" value="<?=date('Y-m-d\TH:i',$edit['finish']??($now+3600))?>" required></label>
 <label id="link">YouTube broadcast URL<input name="video" type="url" value="<?=empty($edit['video'])?'':'https://youtu.be/'.e($edit['video'])?>"></label>
-<p>Events appear immediately when published. Broadcasts remain available as replay links after their end time. Announcements appear only during their scheduled window.</p>
+<p>Events appear immediately when published. Use a YouTube Live link and start the stream on YouTube. Members can submit messages during the scheduled broadcast. Approved messages stay with the replay.</p>
+<p><a href="community.php?review=1#comments" target="_blank" rel="noopener">Review messages ↗</a> · Owner or moderator access required. Announcements appear only during their scheduled window.</p>
 <div class="row"><button class="alt" name="action" value="draft">Save privately</button><button name="action" value="publish">Publish</button><?php if($edit):?><a href="?manage=1">Cancel</a><?php endif?></div></form></section>
 <a href="ministry.php">View public schedule ↗</a>
 <?php else:?>
@@ -143,6 +149,17 @@ p{white-space:pre-wrap}.clock{font-weight:600;color:#805620}.stats{display:grid;
 <?php if($row['video']):?><button data-video="<?=e($row['video'])?>">Open player</button><a href="https://youtu.be/<?=e($row['video'])?>" rel="noopener" target="_blank">YouTube ↗</a><?php endif?>
 <?php if(!$announcement&&$row['finish']>$now):?><a href="?calendar=<?=$id?>">Add to calendar</a><?php endif?>
 <button class="alt share">Share</button></div>
+<?php if($row['kind']==='Broadcast'):?>
+<details class="room" data-room="<?=$id?>" data-source="<?=e($row['video'])?>">
+<summary>Broadcast discussion</summary>
+<p class="notice">Loading discussion…</p>
+<a class="join" href="community.php" target="_blank" rel="noopener" hidden>Sign in to Community ↗</a>
+<form hidden><label>Message for the congregation<textarea required maxlength="600" rows="2" placeholder="Share a reflection or prayer…"></textarea></label>
+<button>Submit for review</button></form>
+<p role="status"></p>
+<div class="messages" tabindex="0" aria-label="Latest approved messages"></div>
+</details>
+<?php endif?>
 <?php endif?></section>
 <?php endforeach?>
 <script nonce="<?=$nonce?>">
@@ -171,12 +188,60 @@ for(const section of sections){
  catch(err){if(err.name!=='AbortError')prompt('Copy link',url)}
  };
 }
+for(const room of document.querySelectorAll('.room')){
+ const endpoint='community.php?broadcast='+room.dataset.room+'&video='+encodeURIComponent(room.dataset.source);
+ const form=room.querySelector('form'),field=form.querySelector('textarea'),send=form.querySelector('button');
+ const notice=room.querySelector('.notice'),status=room.querySelector('[role=status]'),list=room.querySelector('.messages'),join=room.querySelector('.join');
+ let state,loading=false,timer,previous='';
+ function schedule(){
+  clearTimeout(timer);
+  if(room.open&&!document.hidden)timer=setTimeout(()=>refresh(),state?.state==='closed'?60000:10000);
+ }
+ async function refresh(post=false){
+  if(loading||!room.open)return;
+  loading=true;send.disabled=true;
+  const options={cache:'no-store',signal:AbortSignal.timeout(15000)};
+  if(post){
+   options.method='POST';options.body=new URLSearchParams({account:state.account,csrf:state.csrf,body:field.value});
+   field.readOnly=true;status.textContent='Sending…';
+  }
+  try{
+   const res=await fetch(endpoint,options),data=await res.json();
+   if(!res.ok){
+    if(res.status===404){list.replaceChildren();previous='';notice.textContent=data.error;form.hidden=join.hidden=true}
+    if(res.status===403||res.status===409)form.hidden=true;
+    status.textContent=data.error;return
+   }
+   if(post){field.value='';status.textContent='Submitted. Your message will appear after approval.'}
+   state=data;
+   const open=data.state==='open';
+   form.hidden=!open||!data.account;join.hidden=!open||!!data.account;
+   notice.textContent=data.state==='waiting'?'Discussion opens at the scheduled start.':open?'Approved messages are public. Newest first · Updates every 10 seconds.':'Discussion has closed. Approved messages remain here with the replay.';
+   const signature=JSON.stringify(data.messages);
+   if(signature!==previous){
+    previous=signature;list.replaceChildren();
+    if(!data.messages.length)list.textContent='No approved messages yet.';
+    for(const m of data.messages){
+     const article=document.createElement('article'),label=document.createElement('small'),p=document.createElement('p');
+     label.textContent='@'+m.handle+' · '+new Date(m.stamp*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+     p.textContent=m.body;article.append(label,p);list.append(article)
+    }
+   }
+  }catch{
+   if(post)status.textContent='Could not confirm submission. Check before sending again.';
+   else notice.textContent='Discussion unavailable. Reconnecting…';
+  }finally{loading=false;send.disabled=false;field.readOnly=false;schedule()}
+ }
+ form.onsubmit=e=>{e.preventDefault();refresh(true)};
+ room.ontoggle=()=>{clearTimeout(timer);if(room.open)refresh()};
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&room.open)refresh();else clearTimeout(timer)});
+}
 function tick(){
  for(const section of sections){
  const now=Math.floor(Date.now()/1000),left=section.dataset.start-now,ended=section.dataset.end<=now;
  if(!kind&&ended&&section.dataset.type!=='Broadcast'){section.hidden=true;continue}
  const clock=section.querySelector('.clock');
- if(clock)clock.textContent=ended?'Ended':left<=0?'Scheduled time now':'Starts in '+Math.floor(left/86400)+'d '+Math.floor(left/3600%24)+'h '+Math.floor(left/60%60)+'m '+left%60+'s';
+ if(clock)clock.textContent=ended?(section.dataset.type==='Broadcast'?'Broadcast ended · Replay link':'Ended'):left<=0?'Scheduled time now':'Starts in '+Math.floor(left/86400)+'d '+Math.floor(left/3600%24)+'h '+Math.floor(left/60%60)+'m '+left%60+'s';
  const play=section.querySelector('[data-video]');
  if(play)play.textContent=ended?'Open replay':left>0?'Open waiting room':'Watch broadcast';
  }
