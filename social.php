@@ -46,6 +46,64 @@ function photoUpload(){
  if(!$bytes)back('Could not prepare the picture.');
  return $bytes;
 }
+$db->exec("CREATE TABLE IF NOT EXISTS availability(uid INTEGER PRIMARY KEY,stamp INTEGER);
+ CREATE TABLE IF NOT EXISTS recordings(letter INTEGER PRIMARY KEY,mime TEXT,clip BLOB);
+ CREATE TABLE IF NOT EXISTS praise(story INTEGER,uid INTEGER,PRIMARY KEY(story,uid));
+ CREATE TABLE IF NOT EXISTS responses(id INTEGER PRIMARY KEY,story INTEGER,uid INTEGER,body TEXT,status INTEGER DEFAULT 0,stamp INTEGER);
+ CREATE INDEX IF NOT EXISTS response_order ON responses(story,status,id);");
+function visibleStory($id){
+ $story=one("SELECT uid FROM stories WHERE id=? AND kind<>'Profile' AND status=1",$id);
+ return $story&&person($story['uid'])?$story:null;
+}
+function conversation($uid,$who){
+ return array_reverse(queryDb('SELECT l.id,l.src,l.body,l.stamp,r.letter FROM letters l LEFT JOIN recordings r ON r.letter=l.id WHERE (src=? AND dst=?) OR (src=? AND dst=?) ORDER BY l.id DESC LIMIT 50',$who,$uid,$uid,$who)->fetchAll());
+}
+function lastVisit($who){
+ $seen=one('SELECT stamp FROM availability WHERE uid=?',$who);
+ if(!$seen)return '';
+ return time()-$seen['stamp']<70?'Online':'Last seen '.gmdate('j M, H:i',$seen['stamp']).' UTC';
+}
+function chatBubble($letter,$uid,$friend){?>
+<article data-mid="<?=$letter['id']?>" class="<?=$letter['src']==$uid?'own':'other'?>"><small><?=$letter['src']==$uid?'You':'@'.h($friend)?> · <?=gmdate('j M H:i',$letter['stamp'])?> UTC</small>
+<?php if($letter['letter']):?><audio controls preload="none" src="?social=voice&amp;clip=<?=$letter['id']?>"></audio><?php endif?>
+<?php if($letter['body']!==''):?><p><?=h($letter['body'])?></p><?php endif?></article>
+<?php }
+if($mode==='voice'){
+ $clip=(int)($_GET['clip']??0);
+ $entry=one('SELECT src,dst FROM letters WHERE id=? AND (src=? OR dst=?)',$clip,$uid,$uid);
+ if(!$uid||!$entry||!connected($entry['src'],$entry['dst'])){http_response_code(404);exit;}
+ $rec=one('SELECT * FROM recordings WHERE letter=?',$clip);
+ if(!$rec){http_response_code(404);exit;}
+ $size=strlen($rec['clip']);$start=0;$end=$size-1;
+ header('Content-Type: '.$rec['mime']);header('Accept-Ranges: bytes');
+ if(preg_match('/^bytes=(\d+)-(\d*)$/D',$_SERVER['HTTP_RANGE']??'',$m)){
+   $start=(int)$m[1];if($m[2]!=='')$end=min((int)$m[2],$end);
+   if($start>$end){http_response_code(416);header("Content-Range: bytes */$size");exit;}
+   http_response_code(206);header("Content-Range: bytes $start-$end/$size");
+ }
+ header('Content-Length: '.($end-$start+1));exit(substr($rec['clip'],$start,$end-$start+1));
+}
+if($mode==='pulse'){
+ header('Content-Type: application/json');
+ if(!$uid||$_SERVER['REQUEST_METHOD']!=='POST'||!hash_equals($csrf,$_POST['csrf']??'')){http_response_code(403);exit('{}');}
+ session_write_close();
+ queryDb('UPDATE availability SET stamp=? WHERE uid=? AND stamp<?',time(),$uid,time()-30);
+ $counts=[];
+ foreach(queryDb('SELECT l.src,count(*) AS n FROM letters l JOIN follows a ON a.src=l.src AND a.dst=l.dst JOIN follows b ON b.src=l.dst AND b.dst=l.src WHERE l.dst=? AND l.opened=0 GROUP BY l.src',$uid) as $row)$counts[$row['src']]=$row['n'];
+ $out=['counts'=>$counts,'total'=>array_sum($counts),'alerts'=>one('SELECT count(*) AS n FROM notices WHERE uid=? AND opened=0',$uid)['n']];
+ if(isset($_POST['alerts']))$out['items']=queryDb('SELECT body,opened FROM notices WHERE uid=? ORDER BY id DESC LIMIT 50',$uid)->fetchAll();
+ if($who){
+  $out['allowed']=connected($uid,$who);
+  if($out['allowed']){
+   $out['presence']=lastVisit($who);$out['html']='';
+   $friend=person($who)['handle'];ob_start();
+   foreach(conversation($uid,$who) as $letter)if($letter['id']>(int)($_POST['after']??0))chatBubble($letter,$uid,$friend);
+   $out['html']=ob_get_clean();
+  }
+ }
+ exit(json_encode($out));
+}
+
 if($mode==='image'){
  $row=one('SELECT uid,status,photo FROM stories WHERE id=?',(int)($_GET['photo']??0));
  if(!$row||!$row['photo']||(!$mod&&$uid!=$row['uid']&&($row['status']!=1||!person($row['uid'])))){http_response_code(404);exit;}
@@ -55,12 +113,40 @@ if($mode!==''){
  if(!in_array($mode,['feed','profile','people','messages','alerts','review'],true)||($mode==='review'&&!$mod)||(!$uid&&!$queue&&in_array($mode,['messages','alerts'],true))){
    header('Location: community.php');exit;
  }
- $self='community.php?social='.$mode.($who?'&person='.$who:'').($queue?'&review=1':'');
+ $self='community.php?social='.$mode.($mode==='feed'&&isset($_GET['story'])?'&story='.(int)$_GET['story']:'').($who?'&person='.$who:'').($queue?'&review=1':'');
 }
 if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($csrf,$_POST['csrf']??'')){http_response_code(403);exit('Refresh and try again.');}
  $action=$_POST['action']??'';
  $key=(int)($_POST['story']??0);
+ if($queue&&in_array($action,['allowReply','removeReply'],true)){
+   $reply=one('SELECT * FROM responses WHERE id=?',(int)($_POST['reply']??0));
+   if(!$reply)back('Comment unavailable.');
+   if($action==='allowReply'){
+     $story=visibleStory($reply['story']);
+     if(!$story||!person($reply['uid']))back('The post or profile is no longer public.');
+     if(queryDb('UPDATE responses SET status=1 WHERE id=? AND status=0',$reply['id'])->rowCount()&&$story['uid']!=$reply['uid'])notifyMember($story['uid'],'A comment was approved on your community post.');
+   }else queryDb('DELETE FROM responses WHERE id=?',$reply['id']);
+   back('Comment review saved.');
+ }
+ if($uid&&!$queue&&$action==='presence'){
+   if(isset($_POST['visible']))queryDb('INSERT OR REPLACE INTO availability VALUES(?,?)',$uid,time());
+   else queryDb('DELETE FROM availability WHERE uid=?',$uid);
+   back('Activity preference saved.');
+ }
+ if($uid&&!$queue&&in_array($action,['likeStory','respond'],true)){
+   $target=visibleStory($key);
+   if(!$target)back('Post unavailable.');
+   if($action==='likeStory'){
+    if(!queryDb('DELETE FROM praise WHERE story=? AND uid=?',$key,$uid)->rowCount())queryDb('INSERT OR IGNORE INTO praise VALUES(?,?)',$key,$uid);
+    back();
+   }
+   if(!person($uid))back('An approved public profile is required to comment.');
+   if(one('SELECT count(*) AS n FROM responses WHERE uid=? AND stamp>?',$uid,time()-3600)['n']>=20)back('Please try again later.');
+   queryDb('INSERT INTO responses(story,uid,body,stamp) VALUES(?,?,?,?)',$key,$uid,socialText($_POST['body']??'',600),time());
+   back('Comment sent for review.');
+ }
+
  if($queue){
   if(!in_array($action,['approve','hide'],true))back();
   $db->exec('BEGIN IMMEDIATE');
@@ -116,22 +202,40 @@ if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
  }
  if($action==='send'&&connected($uid,$who)){
   if(one('SELECT count(*) AS n FROM letters WHERE src=? AND stamp>?',$uid,time()-60)['n']>=10)back('Please wait a minute.');
-  queryDb('INSERT INTO letters(src,dst,body,stamp) VALUES(?,?,?,?)',$uid,$who,socialText($_POST['body']??'',1000),time());back('Message sent.');
+  $file=$_FILES['voice']??[];$has=($file['error']??4)!==4;
+  $body=trim($_POST['body']??'');
+  if(!$has||$body!=='')$body=socialText($body,1000);
+  if($has){
+   if($file['error']!==0||!$file['size']||$file['size']>2097152)back('Choose an audio file up to 2 MB.');
+   $type=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+   $mime=['audio/x-m4a'=>'audio/mp4','audio/mp4'=>'audio/mp4','video/mp4'=>'audio/mp4','audio/webm'=>'audio/webm','video/webm'=>'audio/webm','application/ogg'=>'audio/ogg','audio/ogg'=>'audio/ogg','audio/mpeg'=>'audio/mpeg'][$type]??null;
+   if(!$mime)back('Use WebM, M4A, Ogg or MP3 audio.');
+   if(one('SELECT count(*) AS n FROM recordings r JOIN letters l ON l.id=r.letter WHERE l.src=? AND l.stamp>?',$uid,time()-86400)['n']>=20)back('Daily voice limit reached.');
+  }
+  $db->beginTransaction();
+  queryDb('INSERT INTO letters(src,dst,body,stamp) VALUES(?,?,?,?)',$uid,$who,$body,time());
+  if($has){
+   $st=$db->prepare('INSERT INTO recordings VALUES(?,?,?)');
+   $st->bindValue(1,$db->lastInsertId());$st->bindValue(2,$mime);$st->bindValue(3,file_get_contents($file['tmp_name']),PDO::PARAM_LOB);$st->execute();
+  }
+  $db->commit();back('Message sent.');
+
  }
  if($action==='read')queryDb('UPDATE notices SET opened=1 WHERE uid=?',$uid);
  if($action==='readchat'&&connected($uid,$who))queryDb('UPDATE letters SET opened=1 WHERE dst=? AND src=?',$uid,$who);
  back();
 }
 function socialMenu(){
- global $uid,$mod,$mode;
- if($mod){echo '<p><a href="?review=1&amp;social=review">Review profiles and community posts ('.(int)one("SELECT count(*) AS n FROM stories WHERE status=0")['n'].')</a> · <a href="?review=1">Dashboard</a></p>';return;}
+ global $uid,$mod,$mode,$csrf;
+ if($mod){echo '<p><a href="?review=1&amp;social=review">Review profiles and community posts ('.(int)one("SELECT (SELECT count(*) FROM stories WHERE status=0)+(SELECT count(*) FROM responses WHERE status=0) AS n")['n'].')</a> · <a href="?review=1">Dashboard</a></p>';return;}
  echo '<nav class="socialNav"><a href="?social=feed">Feed</a><a href="?social=people">People</a>';
  if($uid){
   $n=one('SELECT count(*) AS n FROM notices WHERE uid=? AND opened=0',$uid)['n'];
   $unread=one("SELECT count(*) AS n FROM letters l JOIN follows a ON a.src=l.src AND a.dst=l.dst JOIN follows b ON b.dst=l.src AND b.src=l.dst WHERE l.dst=? AND l.opened=0",$uid)['n'];
-  echo '<a href="?social=profile">Profile</a><a href="?social=messages">Messages'.($unread?' ('.$unread.')':'').'</a><a href="?social=alerts">🔔 Alerts'.($n?' ('.$n.')':'').'</a>';
+  echo '<a href="?social=profile">Profile</a><a id="inbox" href="?social=messages">Messages'.($unread?' ('.$unread.')':'').'</a><a id="alerts" href="?social=alerts">🔔 Alerts'.($n?' ('.$n.')':'').'</a>';
  }else echo '<a href="community.php">Member access</a>';
  echo '</nav>';
+ if($uid)echo '<small id="sync" role="status" data-check="'.h($csrf).'"></small>';
 }
 function composeStory($profile=false){
  global $hidden,$kinds;?>
@@ -149,11 +253,11 @@ function drawSocial(){
  global $mode,$uid,$hidden,$who,$queue,$kinds;
  $mine=$uid?person($uid):false;
  if($mode==='alerts'){?>
-<section><h2>Alerts</h2><small>Updates on each visit. See publication replies in <a href="community.php#notifications">Notifications</a>.</small>
-<?php $notes=queryDb('SELECT body,opened FROM notices WHERE uid=? ORDER BY id DESC LIMIT 50',$uid)->fetchAll();
+<section><h2>Alerts</h2><small>Updates while this page is open. See publication replies in <a href="community.php#notifications">Notifications</a>.</small>
+<div id="noticeList"><?php $notes=queryDb('SELECT body,opened FROM notices WHERE uid=? ORDER BY id DESC LIMIT 50',$uid)->fetchAll();
  if(!$notes)echo '<p>No alerts yet.</p>';
  foreach($notes as $n)echo '<p>'.($n['opened']?'':'● ').h($n['body']).'</p>';?>
-<form method="post"><?=$hidden?><button name="action" value="read">Mark alerts read</button></form></section>
+</div><form method="post"><?=$hidden?><button name="action" value="read">Mark alerts read</button></form></section>
 <?php return;}
  if($mode==='messages'){?>
 <section><h2>Messages</h2><small>Messaging is available to mutual followers. Messages are stored on the server and included in private backups. They are not end-to-end encrypted.</small>
@@ -161,16 +265,21 @@ function drawSocial(){
  $found=false;
  foreach($friends as $f){$friend=person($f['dst']);if(!$friend||!$mine)continue;$found=true;
  $count=one("SELECT count(*) AS n FROM letters WHERE src=? AND dst=? AND opened=0",$friend['uid'],$uid)['n'];?>
-<p><a href="?social=messages&amp;person=<?=$friend['uid']?>">@<?=h($friend['handle'])?></a> <?=$count?$count.' new':''?></p>
+<p><a href="?social=messages&amp;person=<?=$friend['uid']?>">@<?=h($friend['handle'])?></a> <span data-count="<?=$friend['uid']?>"><?=$count?$count.' new':''?></span></p>
 <?php }if(!$found)echo '<p>No mutual follows yet. <a href="?social=people">Find people</a></p>';?></section>
 <?php if(connected($uid,$who)):?>
-<section><h2>@<?=h(person($who)['handle'])?></h2>
-<?php $letters=queryDb('SELECT * FROM letters WHERE (src=? AND dst=?) OR (src=? AND dst=?) ORDER BY id DESC LIMIT 50',$who,$uid,$uid,$who)->fetchAll();
- foreach(array_reverse($letters) as $letter):?>
-<article><small><?=$letter['src']==$uid?'You':'@'.h(person($who)['handle'])?> · <?=gmdate('j M Y H:i',$letter['stamp'])?> UTC</small><p><?=h($letter['body'])?></p></article>
-<?php endforeach?>
+<section id="room" data-peer="<?=$who?>"><h2>@<?=h(person($who)['handle'])?></h2>
+<small id="presence"><?=h(lastVisit($who))?></small>
+<div id="stream" aria-live="polite">
+<?php $friend=person($who)['handle'];foreach(conversation($uid,$who) as $letter)chatBubble($letter,$uid,$friend);?>
+</div>
 <form method="post"><?=$hidden?><button class="muted" name="action" value="readchat">Mark conversation read</button></form>
-<form method="post"><?=$hidden?><label>Private message<textarea name="body" required maxlength="1000"></textarea></label><button name="action" value="send">Send message</button></form>
+<form id="sendForm" method="post" enctype="multipart/form-data"><?=$hidden?><label>Private message<textarea name="body" rows="2" maxlength="1000"></textarea></label>
+<button type="button" id="record" hidden>Record voice</button>
+<audio id="listen" controls hidden></audio>
+<label>Voice clip · up to 2 MB<input id="clip" type="file" name="voice" accept="audio/webm,audio/mp4,audio/ogg,audio/mpeg,.m4a"></label>
+<small id="micStatus" role="status">Write a message or attach a voice clip.</small>
+<button name="action" value="send">Send message</button></form>
 <a href="?social=profile&amp;person=<?=$who?>">View profile or unfollow</a></section>
 <?php endif;return;}
  if($mode==='people'){?>
@@ -191,7 +300,9 @@ function drawSocial(){
 <form method="post"><?=$hidden?><button name="action" value="<?=$following?'unfollow':'follow'?>"><?=$following?'Unfollow':'Follow'?></button></form>
 <?php if(connected($uid,$person)):?><a href="?social=messages&amp;person=<?=$person?>">Message</a><?php endif;endif?></section>
 <?php }elseif(!$uid||$person!=$uid){echo '<section>Profile unavailable.</section>';return;}
-  if($uid&&$person==$uid){
+  if($uid&&$person==$uid){?>
+<details><summary>Activity privacy</summary><form method="post"><?=$hidden?><label><input name="visible" type="checkbox" value="1" <?=one('SELECT uid FROM availability WHERE uid=?',$uid)?'checked':''?>> Show my online status and last seen time to mutual followers in chat</label><button name="action" value="presence">Save preference</button></form></details>
+<?php
    if(!$mine)echo '<p>Your profile is private until you submit it and an administrator approves it.</p>';
    echo '<details><summary>'.($mine?'Update profile':'Create public profile').'</summary>';composeStory(true);echo '</details>';
    if($mine){?>
@@ -207,6 +318,12 @@ function drawSocial(){
 <?php }
  $select="SELECT s.id,s.uid,s.status,s.kind,s.body,s.stamp,length(s.photo) AS pic,m.handle FROM stories s JOIN members m ON s.uid=m.id ";
  if($queue){
+  echo '<h2>Community comments</h2>';
+  foreach(queryDb('SELECT r.*,m.handle FROM responses r JOIN members m ON r.uid=m.id ORDER BY r.status,r.id DESC') as $r){
+   if(!visibleStory($r['story']))continue;?>
+<section><small><?=$r['status']?'Published':'Pending'?> · @<?=h($r['handle'])?></small><a href="?social=feed&amp;story=<?=$r['story']?>">View post</a><p><?=h($r['body'])?></p>
+<form method="post"><?=$hidden?><input type="hidden" name="reply" value="<?=$r['id']?>"><?php if(!$r['status']):?><button name="action" value="allowReply">Approve</button><?php endif?><button class="muted" name="action" value="removeReply">Remove comment</button></form></section>
+<?php }
   echo '<h2>Profile and post review</h2>';
   $results=queryDb($select." WHERE status>=0 ORDER BY status,s.id DESC");
  }elseif($mode==='profile'&&$uid==$person){
@@ -218,11 +335,23 @@ function drawSocial(){
  }
  $n=0;
  foreach($results as $story){
-  if(!$queue&&$mode==='feed'&&!person($story['uid']))continue;
+  if(!$queue&&$mode==='feed'&&(!person($story['uid'])||(isset($_GET['story'])&&(int)$_GET['story']!=$story['id'])))continue;
   $n++;?>
-<section><small><?=h($story['kind'])?> · <?=$story['status']?'Published':'Pending review'?> · <?=gmdate('j M Y',$story['stamp'])?></small>
+<section class="story"><small><?=h($story['kind'])?> · <?=$story['status']?'Published':'Pending review'?> · <?=gmdate('j M Y',$story['stamp'])?></small>
 <h3><a href="?social=profile&amp;person=<?=$story['uid']?>">@<?=h($story['handle'])?></a></h3>
 <?php picture($story,$story['kind']==='Profile',$queue)?><p><?=h($story['body'])?></p>
+<?php if(!$queue&&$story['status']&&$story['kind']!=='Profile'):
+ $sid=(int)$story['id'];$likes=one('SELECT count(*) AS n FROM praise WHERE story=?',$sid)['n'];
+ $liked=$uid&&one('SELECT uid FROM praise WHERE uid=? AND story=?',$uid,$sid);
+ $replies=queryDb("SELECT r.body,m.handle FROM responses r JOIN members m ON m.id=r.uid JOIN stories p ON p.uid=r.uid AND p.kind='Profile' AND p.status=1 LEFT JOIN safeguards g ON g.uid=r.uid WHERE r.story=? AND r.status=1 AND coalesce(g.blocked,0)=0 ORDER BY r.id",$sid)->fetchAll();?>
+<form method="post" class="actions"><?=$hidden?><input type="hidden" name="story" value="<?=$sid?>">
+<?php if($uid):?><button name="action" value="likeStory" aria-pressed="<?=$liked?'true':'false'?>"><?=$liked?'♥ Unlike':'♡ Like'?> · <?=$likes?></button><?php else:?><a href="community.php"><?=$likes?> likes</a><?php endif?>
+<button type="button" class="share" data-id="<?=$sid?>">Share ↗</button></form>
+<details><summary>Comments (<?=count($replies)?>)</summary>
+<?php foreach($replies as $r):?><article><b>@<?=h($r['handle'])?></b><p><?=h($r['body'])?></p></article><?php endforeach?>
+<?php if($mine):?><form method="post"><?=$hidden?><input type="hidden" name="story" value="<?=$sid?>"><label>Public comment<textarea rows="3" name="body" required maxlength="600"></textarea></label><button name="action" value="respond">Submit for review</button></form>
+<?php else:?><small>Join with an approved public profile to comment.</small><?php endif?></details>
+<?php endif?>
 <?php if($queue||($story['uid']==$uid&&($story['kind']!=='Profile'||!$story['status']))):?>
 <form method="post"><?=$hidden?><input type="hidden" name="story" value="<?=$story['id']?>">
 <?php if($queue):?><?php if(!$story['status']):?><button name="action" value="approve">Approve</button><?php endif?>
