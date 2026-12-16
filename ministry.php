@@ -49,7 +49,8 @@ $manage=isset($_GET['manage']);
 if($manage){
  ini_set('session.use_strict_mode','1');session_name('APGEditor');
  session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Strict']);
- if(!is_file("$dir/admin.hash")||($_SESSION['until']??0)<=time()){header('Location: panel.php');exit;}
+ define('APG_TEAM',true);require_once __DIR__.'/team.php';
+if(!in_array(teamCurrent()['role']??'',['Owner','Editor'],true)){header('Location: panel.php');exit;}
  $token=$_SESSION['csrf']??=bin2hex(random_bytes(24));
  $hidden='<input type="hidden" name="csrf" value="'.$token.'">';
  function done($message){
@@ -58,7 +59,7 @@ if($manage){
  if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!hash_equals($token,$_POST['csrf']??'')){http_response_code(403);exit('Refresh and try again.');}
   $id=(int)($_POST['id']??0);
-  if(($_POST['action']??'')==='hide'){q('UPDATE calendar_items SET visible=0 WHERE id=?',$id);done('Removed from the public schedule.');}
+  if(($_POST['action']??'')==='hide'){q('UPDATE calendar_items SET visible=0 WHERE id=?',$id);teamLog('Removed from schedule',(string)$id);done('Removed from the public schedule.');}
   $kind=$_POST['kind']??'';$title=trim($_POST['title']??'');$details=trim($_POST['details']??'');
   $start=dt($_POST['start']??'');$end=dt($_POST['finish']??'');
   $video=$kind==='Broadcast'?yt(trim($_POST['video']??'')):'';
@@ -69,7 +70,7 @@ if($manage){
   $args=[$kind,$title,$details,$start,$end,$video,$visible,time()];
   if($id){$args[]=$id;q('UPDATE calendar_items SET kind=?,title=?,details=?,start=?,finish=?,video=?,visible=?,changed=? WHERE id=?',...$args);}
   else q('INSERT INTO calendar_items(kind,title,details,start,finish,video,visible,changed) VALUES(?,?,?,?,?,?,?,?)',...$args);
-  done($visible?'Published. Announcements appear during the time window you set.':'Private draft saved.');
+  teamLog($visible?'Published schedule item':'Saved schedule draft',$title);done($visible?'Published. Announcements appear during the time window you set.':'Private draft saved.');
  }
 }
 $now=time();
