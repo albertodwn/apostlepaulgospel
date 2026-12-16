@@ -40,18 +40,19 @@ function identity(){
     global $dir;
     return is_file("$dir/ministry.profile")?(json_decode(file_get_contents("$dir/ministry.profile"),true)?:[]):[];
 }
+$identityImages=['logo','banner','portrait','photo1','photo2','photo3'];
 $channels=['youtubeChannel'=>'YouTube','facebook'=>'Facebook','instagram'=>'Instagram','tiktok'=>'TikTok','xLink'=>'X','whatsapp'=>'WhatsApp'];
 if(isset($_GET['identity'])){
     $profile=identity();
     $part=$_GET['identity'];
-    if(in_array($part,['logo','banner'],true)){
+    if(in_array($part,$identityImages,true)){
         $asset=$profile[$part]??null;
         if(!$asset||!validId($asset['id'])||!is_file("$dir/".$asset['id'].'.brand')){http_response_code(404);exit;}
         header('Content-Type: '.$asset['mime']);
         readfile("$dir/".$asset['id'].'.brand');exit;
     }
     header('Content-Type: application/json; charset=utf-8');
-    foreach(['logo','banner'] as $key)$profile[$key]=isset($profile[$key]);
+    foreach($identityImages as $key)$profile[$key]=isset($profile[$key]);
     exit(json_encode($profile));
 }
 function items(){
@@ -258,7 +259,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }
     if($action==='identity'){
         $previous=identity();$profile=$previous;$incoming=[];
-        foreach(['headline'=>400,'intro'=>1000,'bio'=>10000,'location'=>1000,'email'=>254,'phone'=>32,'bannerAlt'=>600]+array_fill_keys(array_keys($channels),600) as $k=>$max){
+        foreach(['headline'=>400,'intro'=>1000,'bio'=>10000,'location'=>1000,'email'=>254,'phone'=>32,'bannerAlt'=>600,'artist'=>320,'photo1Alt'=>600,'photo2Alt'=>600,'photo3Alt'=>600]+array_fill_keys(array_keys($channels),600) as $k=>$max){
             $v=trim($_POST[$k]??'');
             if(strlen($v)>$max||!preg_match('//u',$v))finish('Check your text and link lengths.');
             if($v!==''&&isset($channels[$k])&&(!filter_var($v,FILTER_VALIDATE_URL)||parse_url($v,PHP_URL_SCHEME)!=='https'||parse_url($v,PHP_URL_USER)!==null))finish('Enter a full https:// link for '.$channels[$k].'.');
@@ -266,7 +267,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if($v!==''&&$k==='phone'&&!preg_match('/^\+?[0-9 ()-]{6,31}$/D',$v))finish('Check the public phone number.');
             $profile[$k]=$v;
         }
-        foreach(['logo','banner'] as $k){
+        foreach($identityImages as $k){
             if(isset($_POST['remove_'.$k]))unset($profile[$k]);
             $upload=$_FILES[$k]??[];
             if(($upload['error']??4)===4)continue;
@@ -291,7 +292,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if($tmp)@unlink($tmp);
             finish('Could not save ministry settings.');
         }
-        foreach(['logo','banner'] as $k)if(isset($previous[$k])&&($profile[$k]??null)!==$previous[$k])@unlink("$dir/".$previous[$k]['id'].'.brand');
+        foreach($identityImages as $k)if(isset($previous[$k])&&($profile[$k]??null)!==$previous[$k])@unlink("$dir/".$previous[$k]['id'].'.brand');
         teamLog('Updated ministry identity');finish('Ministry details saved. Open the homepage to see your changes.',true);
     }
     if(in_array($action,['publish','draft','schedule'],true)){
@@ -497,6 +498,16 @@ foreach($all as $post){
 <?php endforeach?>
 <label>Banner description for screen readers<input name="bannerAlt" maxlength="150" value="<?=fieldValue('bannerAlt')?>"></label>
 <div id="brandPreview"><img id="logoSample" alt="Logo" src="<?=isset($profile['logo'])?'panel.php?identity=logo':'icon.php?size=192'?>"><h2></h2><p></p><img id="bannerSample" alt="Banner" <?=isset($profile['banner'])?'src="panel.php?identity=banner"':'hidden'?>></div>
+<h3>Artist &amp; ministry profile</h3>
+<a href="profile.html" target="_blank" rel="noopener">View public profile ↗</a>
+<label>Artist or ministry name<input name="artist" maxlength="80" value="<?=fieldValue('artist')?>" placeholder="Apostle Paul Gospel"></label>
+<small>The profile uses your banner, biography and contact details. Upload JPG, PNG or WebP images up to 4 MB each.</small>
+<?php foreach(['portrait'=>'Portrait · Square','photo1'=>'Gallery 1','photo2'=>'Gallery 2','photo3'=>'Gallery 3'] as $part=>$label):?>
+<label><?=$label?><input type="file" name="<?=$part?>" accept="image/jpeg,image/png,image/webp"></label>
+<img id="<?=$part?>Sample" alt="<?=$label?>" style="max-width:100%;max-height:160px;border-radius:12px" <?=isset($profile[$part])?'src="panel.php?identity='.$part.'"':'hidden'?>>
+<?php if(isset($profile[$part])):?><label><input type="checkbox" name="remove_<?=$part?>"> Remove <?=$label?></label><?php endif?>
+<?php if($part!=='portrait'):?><label>Caption and image description<input name="<?=$part?>Alt" maxlength="150" value="<?=fieldValue($part.'Alt')?>"></label><?php endif?>
+<?php endforeach?>
 <label>About the ministry or biography<textarea name="bio" rows="5" maxlength="2500"><?=fieldValue('bio')?></textarea></label>
 <label>Meeting location and times<textarea name="location" maxlength="250"><?=fieldValue('location')?></textarea></label>
 <label>Public email<input type="email" name="email" maxlength="254" value="<?=fieldValue('email')?>"></label>
@@ -714,7 +725,7 @@ function brandText(){
  $('#brandPreview p').textContent=brandFields.intro.value;
 }
 brandText();branding.addEventListener('input',brandText);
-for(const name of ['logo','banner']){
+for(const name of <?=json_encode($identityImages)?>){
  const input=brandFields[name],remove=brandFields['remove_'+name],image=$('#'+name+'Sample'),old=image.getAttribute('src');
  let url;
  function change(){
