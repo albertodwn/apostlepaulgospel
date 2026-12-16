@@ -4,7 +4,7 @@ ini_set('display_errors','0');
 header('Cache-Control: private, no-store');
 header('X-Content-Type-Options: nosniff');
 $nonce=bin2hex(random_bytes(16));
-header("Content-Security-Policy: script-src 'nonce-$nonce'; img-src 'self'; media-src 'self'; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: script-src 'nonce-$nonce'; img-src 'self'; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('Referrer-Policy: no-referrer');
 umask(0077);
 $dir=dirname(__DIR__).'/.apg-content';
@@ -66,7 +66,7 @@ if(!$me||$security['blocked']||(int)$security['version']!==(int)($_SESSION['memb
  $uid=0;$me=false;unset($_SESSION['memberId'],$_SESSION['memberVersion'],$_SESSION['memberExpiry'],$_SESSION['newCode']);
 }else $_SESSION['memberExpiry']=time()+86400;
 $posts=[];
-foreach(glob("$dir/*.json") as $file){
+if(!isset($_GET['social']))foreach(glob("$dir/*.json") as $file){
  $row=json_decode(file_get_contents($file),true);
  if(!empty($row['live']))$posts[$row['id']]=$row;
 }
@@ -250,6 +250,10 @@ function commentBox($parent=0){global $hidden;?>
 <?php }
 ?>
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#112340">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/icon.php?size=180">
+<link rel="icon" href="/icon.php?size=192" type="image/png">
 <title>Community · Apostle Paul Gospel</title>
 <style>
 *{box-sizing:border-box}body{max-width:740px;margin:24px auto;padding:0 16px 50px;font:16px/1.5 system-ui;background:#faf7ef;color:#112340;overflow-wrap:anywhere}
@@ -269,6 +273,14 @@ input[type=checkbox]{display:inline;width:18px;height:18px;vertical-align:middle
 .portrait{width:74px;height:74px;object-fit:cover;border-radius:50%;display:block;border:2px solid #deb36e;margin:0 0 10px}
 .scene{width:100%;max-height:520px;object-fit:contain;border-radius:12px;background:#faf7ef}
 @media(max-width:520px){.socialNav a{font-size:13px;text-align:center;flex:auto;padding:11px 8px}section section{padding:12px}input[type=file]{font-size:14px;padding:10px 4px}section label{display:block}}
+#stream{max-height:48vh;overflow:auto;scrollbar-width:thin;padding:4px}
+#stream article{width:86%;padding:12px 16px;margin:8px 0;border:0;border-radius:18px 18px 18px 4px;background:#f6f2e9}
+#stream article.own{margin-left:auto;background:#112340;color:white;border-radius:18px 18px 4px 18px}
+#stream p{margin:6px 0}#stream .own small{color:#f1c57f}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.actions button{border-radius:28px}.actions .share{color:#112340;background:#faf7ef}
+.story{border-top:3px solid #d5aa67}.story h3{margin-top:8px}.story h3 a{text-decoration:none;color:#112340}
+#sync:empty{display:none}.socialNav{position:sticky;top:0;background:#faf7ef;padding:8px 0;z-index:2}
+@media(max-width:520px){.socialNav{position:fixed;bottom:0;top:auto;left:0;right:0;gap:4px;padding:7px 5px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #ded6ca}.socialNav a{font-size:12px;padding:12px 4px}body{padding-bottom:calc(134px + env(safe-area-inset-bottom))}}
 </style>
 <nav><a href="./">← Apostle Paul Gospel</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
 <header><small>APOSTLE PAUL GOSPEL</small><h1><?=$mod?'Community dashboard':($post?h($post['title']):'Community')?></h1>
@@ -278,7 +290,94 @@ input[type=checkbox]{display:inline;width:18px;height:18px;vertical-align:middle
 <section><h2>Save this recovery code</h2><p>Keep this code in your password manager with your username <b>@<?=h($me['handle'])?></b>. It can reset your member password once. It will disappear when you leave this page.</p>
 <code><?=h($_SESSION['newCode'])?></code></section>
 <?php unset($_SESSION['newCode']);endif?>
-<?php socialMenu();if($mode!==''):drawSocial();exit;endif;?>
+<?php socialMenu();if($mode!=='')drawSocial();?>
+<script nonce="<?=$nonce?>">
+document.querySelectorAll('.share').forEach(b=>b.onclick=async()=>{
+ const url=new URL('community.php?social=feed&story='+b.dataset.id,location.href).href;
+ try{if(navigator.share)await navigator.share({url,title:'Apostle Paul Gospel'});
+ else{await navigator.clipboard.writeText(url);b.textContent='Link copied'}}
+ catch(err){if(err.name!=='AbortError')prompt('Copy the post link',url)}
+});
+const room=document.querySelector('#room'),stream=document.querySelector('#stream'),noticeList=document.querySelector('#noticeList');
+const update=document.querySelector('#sync');
+if(stream)stream.scrollTop=stream.scrollHeight;
+let busy=false;
+async function pulse(){
+ if(!update||document.hidden||busy)return;
+ busy=true;
+ try{
+  const data=new FormData();
+  data.set('csrf',update.dataset.check);
+  data.set('after',stream?.lastElementChild?.dataset.mid||'0');
+  if(noticeList)data.set('alerts','1');
+  const response=await fetch('community.php?social=pulse&person='+(room?.dataset.peer||'0'),{method:'POST',body:data,cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
+  if(response.status===403){location.replace('community.php');return}
+  if(!response.ok)throw Error();
+  const result=await response.json();
+  const label=(id,text,count)=>{const el=document.querySelector(id);if(el)el.textContent=text+(count?' ('+count+')':'')};
+  label('#inbox','Messages',result.total);label('#alerts','🔔 Alerts',result.alerts);
+  document.querySelectorAll('[data-count]').forEach(el=>{const n=result.counts[el.dataset.count];el.textContent=n?n+' new':''});
+  if(room){
+   if(!result.allowed){location.replace('community.php?social=messages');return}
+   document.querySelector('#presence').textContent=result.presence;
+   if(result.html){
+    const near=stream.scrollHeight-stream.scrollTop-stream.clientHeight<70;
+    stream.insertAdjacentHTML('beforeend',result.html);
+    if(near)stream.scrollTop=stream.scrollHeight;
+   }
+  }
+  if(noticeList){
+   const text=result.items.map(n=>(Number(n.opened)?'':'● ')+n.body);
+   if(!text.length)text.push('No alerts yet.');
+   noticeList.replaceChildren(...text.map(line=>{const p=document.createElement('p');p.textContent=line;return p}));
+  }
+  update.textContent='';
+ }catch{update.textContent='Updates paused. Retrying shortly.'}
+ finally{busy=false}
+}
+if(update){setInterval(pulse,room?5000:20000);document.addEventListener('visibilitychange',pulse);pulse()}
+if(room){
+ const rec=document.querySelector('#record'),clip=document.querySelector('#clip'),listen=document.querySelector('#listen'),msg=document.querySelector('#micStatus'),form=document.querySelector('#sendForm');
+ const send=form.querySelector('[name=action]');
+ let recorder,timer;
+ function preview(){
+  if(listen.src)URL.revokeObjectURL(listen.src);
+  const f=clip.files[0];listen.hidden=!f;
+  if(f)listen.src=URL.createObjectURL(f);
+  send.disabled=!!f&&f.size>2097152;
+  msg.textContent=send.disabled?'Clip is over 2 MB. Choose a smaller file.':f?'Listen before sending.':'Write a message or attach a voice clip.';
+ }
+ clip.onchange=preview;
+ if(window.MediaRecorder&&navigator.mediaDevices?.getUserMedia&&window.DataTransfer){
+  rec.hidden=false;
+  const reset=()=>{clearTimeout(timer);clip.disabled=false;send.disabled=false;rec.disabled=false;rec.textContent='Record voice'};
+  rec.onclick=async()=>{
+   if(recorder?.state==='recording'){recorder.stop();return}
+   let mic;rec.disabled=true;send.disabled=true;
+   try{
+    mic=await navigator.mediaDevices.getUserMedia({audio:true});
+    const parts=[];recorder=new MediaRecorder(mic,{audioBitsPerSecond:64000});
+    recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+    recorder.onstop=()=>{
+     mic.getTracks().forEach(t=>t.stop());reset();
+     try{
+      const type=recorder.mimeType||parts[0].type;
+      const dt=new DataTransfer();
+      dt.items.add(new File(parts,'voice.'+(type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm'),{type}));
+      clip.files=dt.files;preview();
+     }catch{msg.textContent='Could not prepare recording. Attach a clip instead.'}
+    };
+    recorder.start();rec.disabled=false;clip.disabled=true;rec.textContent='Stop recording';
+    msg.textContent='Recording · Stops after 60 seconds.';
+    timer=setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},60000);
+   }catch{mic?.getTracks().forEach(t=>t.stop());reset();msg.textContent='Microphone unavailable. Attach a clip instead.'}
+  };
+  addEventListener('pagehide',()=>{if(recorder?.state==='recording')recorder.stop()});
+ }
+}
+
+</script>
+<?php if($mode!=='')exit;?>
 <?php if($mod):?>
 <nav><a href="#members">Members</a><a href="#backup">Backups</a><a href="#comments">Comments</a></nav>
 <section id="members"><h2>Community members</h2>
