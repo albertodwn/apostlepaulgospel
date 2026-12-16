@@ -605,7 +605,7 @@ if(!page)view.innerHTML=`<div class="hero">${document.querySelector('#land').inn
 <h2>Saved verses</h2><div class="grid">${saved.map(n=>tile(n,readings[n][1])).join('')||'Tap Save to keep a verse in this browser.'}</div></section>`;
 if(page===1)view.innerHTML='<section><small>Study the letters</small><h1>Teachings</h1><div class="grid">'+readings.map(([topic,ref,v,title,body],n)=>`<article><small>${topic}</small><h3>${title}</h3><p>${body}</p><button onclick="read(${n})">${ref} ↗</button></article>`).join('')+'</div></section>';
 if(page===2)view.innerHTML='<section><small>Afro-gospel</small><h1>Music</h1><article><small>Song in development</small><h2>God Sharpens God</h2><p>What sound does iron make when it meets iron? A song idea about the way we shape one another, told through Nigerian Pidgin and parables.</p><p>No recording is available yet.</p></article></section>';
-if(page===3)view.innerHTML='<section><small>Reading room</small><h1>Books</h1><article><small>Featured manuscript</small><h2>2nd Birth</h2><p>“Man is born, God is reborn.”</p><p>A collection of reflections on humility and spiritual renewal through parables.</p><p>The free PDF will appear here when published.</p></article></section>';
+if(page===3)view.innerHTML='<section><small>Reading room</small><h1>Books</h1><div class="row"><a href="reader.html">My reading room ↗</a></div><article><small>Featured manuscript</small><h2>2nd Birth</h2><p>“Man is born, God is reborn.”</p><p>A collection of reflections on humility and spiritual renewal through parables.</p><p>The free PDF will appear here when published.</p></article></section>';
 if(page===4)view.innerHTML='<section class="videoList"><small>Watch &amp; share</small><h1>Videos</h1><article><h3>Gospel videos</h3><p id="emptyVideos">Loading videos…</p></article></section>';
 decorate();showPosts();
 }
@@ -729,7 +729,13 @@ function showPosts(){
    if(page===3&&item.excerpt){
      const details=add(article,'details','');add(details,'summary','Read preview');add(details,'p',item.excerpt);
    }
-   if(page===3)add(article,'a','Download PDF ↓').href=url;
+   if(page===3){
+     const links=add(article,'div','');links.className='row';
+     let label='Read book';
+     try{const resume=JSON.parse(localStorage.getItem('apgBook:'+item.id));if(resume?.page)label='Continue · Page '+resume.page}catch{}
+     const reader=add(links,'a',label);reader.href='reader.html?book='+encodeURIComponent(item.id);reader.style.cssText='background:#f1c57f;color:#112340';
+     add(links,'a','Download PDF ↓').href=url;
+   }
    const discussion=add(article,'div','');discussion.className='discuss';
    add(discussion,'a','Like · Save · Discuss').href='community.php?post='+encodeURIComponent(item.id);
  }
