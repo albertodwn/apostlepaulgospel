@@ -13,6 +13,11 @@ $kinds=['Post','Prayer request','Testimony'];
 $mode=(string)($_GET['social']??'');
 $who=(int)($_GET['person']??0);
 $db->exec("CREATE TABLE IF NOT EXISTS answered(story INTEGER PRIMARY KEY,stamp INTEGER)");
+$wallTabs=['open'=>'Open requests','answered'=>'Answered','testimonies'=>'Testimonies'];
+if($uid)$wallTabs['mine']='My posts';
+$wallTab=(string)($_GET['view']??'open');
+if(!isset($wallTabs[$wallTab]))$wallTab='open';
+if($mode==='wall')$db->exec('CREATE TABLE IF NOT EXISTS prayer_support(story INTEGER,uid INTEGER,PRIMARY KEY(story,uid))');
 $queue=$mod&&$mode==='review';
 function person($key){
  return one("SELECT s.id,s.uid,s.body,m.handle,m.avatar,length(s.photo) AS pic FROM stories s JOIN members m ON m.id=s.uid LEFT JOIN safeguards g ON g.uid=m.id WHERE s.uid=? AND s.kind='Profile' AND s.status=1 AND coalesce(g.blocked,0)=0",$key);
@@ -111,10 +116,10 @@ if($mode==='image'){
  header('Content-Type: image/jpeg');exit($row['photo']);
 }
 if($mode!==''){
- if(!in_array($mode,['feed','profile','people','messages','alerts','review'],true)||($mode==='review'&&!$mod)||(!$uid&&!$queue&&in_array($mode,['messages','alerts'],true))){
+ if(!in_array($mode,['wall','feed','profile','people','messages','alerts','review'],true)||($mode==='review'&&!$mod)||(!$uid&&!$queue&&in_array($mode,['messages','alerts'],true))){
    header('Location: community.php');exit;
  }
- $self='community.php?social='.$mode.($mode==='feed'&&in_array($_GET['kind']??'', $kinds,true)?'&kind='.urlencode($_GET['kind']):'').($mode==='feed'&&isset($_GET['story'])?'&story='.(int)$_GET['story']:'').($who?'&person='.$who:'').($queue?'&review=1':'');
+ $self='community.php?social='.$mode.($mode==='wall'?'&view='.$wallTab:'').($mode==='feed'&&in_array($_GET['kind']??'', $kinds,true)?'&kind='.urlencode($_GET['kind']):'').($mode==='feed'&&isset($_GET['story'])?'&story='.(int)$_GET['story']:'').($who?'&person='.$who:'').($queue?'&review=1':'');
 }
 if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($csrf,$_POST['csrf']??'')){http_response_code(403);exit('Refresh and try again.');}
@@ -130,10 +135,18 @@ if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
    }else queryDb('DELETE FROM responses WHERE id=?',$reply['id']);
    teamLog($action==='allowReply'?'Approved reply':'Removed reply',(string)$reply['id']);back('Comment review saved.');
  }
+ if($mode==='wall'&&$uid&&$action==='prayed'){
+   if(!visibleStory($key)||!one("SELECT id FROM stories WHERE id=? AND kind='Prayer request' AND status=1",$key))back('This request is unavailable.');
+   if(isset($_POST['undo']))queryDb('DELETE FROM prayer_support WHERE story=? AND uid=?',$key,$uid);
+   elseif(!one('SELECT 1 FROM answered WHERE story=?',$key))queryDb('INSERT OR IGNORE INTO prayer_support(story,uid) VALUES(?,?)',$key,$uid);
+   $self.='#prayer-'.$key;
+   back();
+ }
  if($uid&&!$queue&&$action==='prayer'){
    if(one("SELECT id FROM stories WHERE uid=? AND id=? AND status=1 AND kind='Prayer request'",$uid,$key)){
     if(isset($_POST['answered']))queryDb('INSERT OR IGNORE INTO answered VALUES(?,?)',$key,time());
     else queryDb('DELETE FROM answered WHERE story=?',$key);
+    if($mode==='wall')$self='community.php?social=wall&view='.(isset($_POST['answered'])?'answered':'open').'#prayer-'.$key;
     back('Prayer status updated.');
    }
    back('Request unavailable.');
@@ -177,6 +190,10 @@ if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
  if(!$uid)back('Sign in to participate.');
  if($action==='submit'){
   $kind=$_POST['kind']??'';
+  if($mode==='wall'){
+   if(!in_array($kind,['Prayer request','Testimony'],true))back('Choose a prayer request or testimony.');
+   $self='community.php?social=wall&view=mine';
+  }
   if(!in_array($kind,[...$kinds,'Profile'],true)||empty($_POST['public']))back('Confirm that this can appear publicly.');
   if($kind!=='Profile'&&!person($uid))back('Publish a profile first.');
   if(one('SELECT count(*) AS n FROM stories WHERE uid=? AND stamp>?',$uid,time()-3600)['n']>=10)back('Please try again later.');
@@ -246,11 +263,12 @@ function socialMenu(){
  echo '</nav>';
  if($uid)echo '<small id="sync" role="status" data-check="'.h($csrf).'"></small>';
 }
-function composeStory($profile=false){
+function composeStory($profile=false,$wallType=''){
  global $hidden,$kinds;?>
-<section><h2><?=$profile?'Public profile':'Share with the community'?></h2>
+<section><h2><?=$profile?'Public profile':($wallType?:'Share with the community')?></h2>
 <form method="post" enctype="multipart/form-data"><?=$hidden?>
 <?php if($profile):?><input type="hidden" name="kind" value="Profile"><small>Submitting an update replaces the previous bio and photo after approval. Include a picture again to keep it.</small>
+<?php elseif($wallType):?><input type="hidden" name="kind" value="<?=h($wallType)?>">
 <?php else:?><label style="display:block;margin-bottom:12px">Type <select name="kind"><?php foreach($kinds as $kind):?><option <?=($_GET['kind']??'')===$kind?'selected':''?>><?=h($kind)?></option><?php endforeach?></select></label><?php endif?>
 <label><?=$profile?'Short biography':'Your message'?><textarea name="body" rows="4" maxlength="<?=$profile?300:1500?>" required></textarea></label>
 <label>Optional picture<input type="file" name="picture" accept="image/jpeg,image/png,image/webp"></label>
@@ -259,7 +277,7 @@ function composeStory($profile=false){
 <button name="action" value="submit">Submit for review</button></form></section>
 <?php }
 function drawSocial(){
- global $mode,$uid,$hidden,$who,$queue,$kinds;
+ global $mode,$uid,$hidden,$who,$queue,$kinds,$wallTabs,$wallTab;
  $mine=$uid?person($uid):false;
  if($mode==='alerts'){?>
 <section><h2>Alerts</h2><small>Updates while this page is open. See publication replies in <a href="community.php#notifications">Notifications</a>.</small>
@@ -319,9 +337,25 @@ function drawSocial(){
 <?php }
   }
  }
+ if($mode==='wall'){?>
+<section style="background:#112340;color:#fff9ec">
+<small style="color:#f1c57f">GALATIANS 6:2 · KJV</small>
+<h2>Prayer wall</h2>
+<p>Bear ye one another’s burdens, and so fulfil the law of Christ.</p>
+<nav style="justify-content:flex-start" aria-label="Prayer wall">
+<?php foreach($wallTabs as $value=>$label):?>
+<a href="?social=wall&amp;view=<?=$value?>" <?=$wallTab===$value?'aria-current="page"':''?> style="padding:9px 14px;border-radius:24px;text-decoration:none;border:1px solid #d5aa67;<?=$wallTab===$value?'background:#f1c57f;color:#112340':'color:#fff9ec'?>"><?=$label?></a>
+<?php endforeach?></nav></section>
+<?php if($mine):?>
+<details><summary>Request prayer</summary><?php composeStory(false,'Prayer request')?></details>
+<details><summary>Share a testimony</summary><?php composeStory(false,'Testimony')?></details>
+<?php elseif($uid):?><p><a href="?social=profile">Set up a public profile</a> to submit a request or testimony after profile approval.</p>
+<?php else:?><p><a href="community.php">Sign in</a> to pray with others or share a request or testimony.</p><?php endif?>
+<small>Only the total number of people who prayed is public. Requests and testimonies appear after review.</small>
+<?php }
  if($mode==='feed'){?>
 <section><h2><?=['Prayer request'=>'Prayer requests','Testimony'=>'Testimony gallery'][$_GET['kind']??'']??'Community feed'?></h2>
-<nav><a href="?social=feed">All posts</a><a href="?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="?social=feed&amp;kind=Testimony">Testimonies</a></nav>
+<nav><a href="?social=feed">All posts</a><a href="?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="?social=wall">Prayer wall</a><a href="?social=feed&amp;kind=Testimony">Testimonies</a></nav>
 <?php if($mine):?><details><summary>Write a post, prayer request or testimony</summary><?php composeStory();?></details>
 <?php elseif($uid):?><a href="?social=profile">Create a public profile to post</a><?php else:?><a href="community.php">Sign in to participate</a><?php endif?>
 <form method="get"><input type="hidden" name="social" value="feed"><label>Show <select name="kind"><option value="">All posts</option><?php foreach($kinds as $kind):?><option <?=($_GET['kind']??'')===$kind?'selected':''?>><?=h($kind)?></option><?php endforeach?></select></label> <button>Filter</button></form></section>
@@ -336,6 +370,17 @@ function drawSocial(){
 <?php }
   echo '<h2>Profile and post review</h2>';
   $results=queryDb($select." WHERE status>=0 ORDER BY status,s.id DESC");
+ }elseif($mode==='wall'){
+  $where=match($wallTab){
+   'mine'=>"s.uid=? AND s.status>=0 AND s.kind IN ('Prayer request','Testimony')",
+   'testimonies'=>"s.kind='Testimony'",
+   'answered'=>"s.kind='Prayer request' AND a.story IS NOT NULL",
+   default=>"s.kind='Prayer request' AND a.story IS NULL"
+  };
+  $sql=$select." LEFT JOIN answered a ON s.id=a.story WHERE ".$where;
+  if($wallTab!=='mine')$sql.=" AND s.status=1 AND EXISTS(SELECT 1 FROM stories p WHERE p.uid=s.uid AND p.kind='Profile' AND p.status=1) AND NOT EXISTS(SELECT 1 FROM safeguards g WHERE g.uid=s.uid AND g.blocked=1)";
+  $sql.=$wallTab==='answered'?' ORDER BY a.stamp DESC,s.id DESC':' ORDER BY s.id DESC';
+  $results=$wallTab==='mine'?queryDb($sql,$uid):queryDb($sql);
  }elseif($mode==='profile'&&$uid==$person){
   echo '<h2>My submissions</h2>';
   $results=queryDb($select." WHERE uid=? AND status>=0 ORDER BY s.id DESC",$uid);
@@ -349,7 +394,7 @@ function drawSocial(){
  foreach($results as $story){
   if(!$queue&&$mode==='feed'&&(!person($story['uid'])||(isset($_GET['story'])&&(int)$_GET['story']!=$story['id'])))continue;
   $n++;?>
-<section class="story"><small><?=h($story['kind'])?> · <?=$story['status']?'Published':'Pending review'?> · <?=gmdate('j M Y',$story['stamp'])?></small>
+<section class="story" id="prayer-<?=$story['id']?>" style="scroll-margin-top:140px"><small><?=h($story['kind'])?> · <?=$story['status']?'Published':'Pending review'?> · <?=gmdate('j M Y',$story['stamp'])?></small>
 <h3><a href="?social=profile&amp;person=<?=$story['uid']?>">@<?=h($story['handle'])?></a></h3>
 <?php if($story['kind']==='Prayer request'&&$story['status']):
 $answered=one('SELECT stamp FROM answered WHERE story=?',$story['id']);?>
@@ -357,6 +402,14 @@ $answered=one('SELECT stamp FROM answered WHERE story=?',$story['id']);?>
 <?php if($story['uid']==$uid&&!$queue):?><form method="post"><?=$hidden?><input type="hidden" name="story" value="<?=$story['id']?>"><input type="hidden" name="action" value="prayer"><?php if(!$answered):?><input type="hidden" name="answered" value="1"><?php endif?><button class="muted"><?=$answered?'Reopen request':'Mark as answered'?></button></form><?php endif;endif?>
 <?php picture($story,$story['kind']==='Profile',$queue)?><p><?=h($story['body'])?></p>
 <?php if(!$queue&&$story['status']&&$story['kind']!=='Profile'):
+ if($mode==='wall'&&$story['kind']==='Prayer request'){
+  $support=one('SELECT count(*) AS total, max(uid=?) AS joined FROM prayer_support WHERE story=?',$uid,$story['id']);?>
+<form method="post" class="actions"><?=$hidden?><input type="hidden" name="story" value="<?=$story['id']?>">
+<?php if($uid&&(!$answered||$support['joined'])):?>
+<?php if($support['joined']):?><input type="hidden" name="undo" value="1"><?php endif?>
+<button name="action" value="prayed" aria-pressed="<?=$support['joined']?'true':'false'?>"><?=$support['joined']?'Prayed ✓ · Undo':'I prayed'?></button>
+<?php endif?><small><?=$support['total']?> <?=$support['total']==1?'person':'people'?> prayed</small></form>
+<?php }
  $sid=(int)$story['id'];$likes=one('SELECT count(*) AS n FROM praise WHERE story=?',$sid)['n'];
  $liked=$uid&&one('SELECT uid FROM praise WHERE uid=? AND story=?',$uid,$sid);
  $replies=queryDb("SELECT r.body,m.handle FROM responses r JOIN members m ON m.id=r.uid JOIN stories p ON p.uid=r.uid AND p.kind='Profile' AND p.status=1 LEFT JOIN safeguards g ON g.uid=r.uid WHERE r.story=? AND r.status=1 AND coalesce(g.blocked,0)=0 ORDER BY r.id",$sid)->fetchAll();?>
@@ -375,6 +428,9 @@ $answered=one('SELECT stamp FROM answered WHERE story=?',$story['id']);?>
 <?php else:?><details><summary>Withdraw</summary><p>This removes your submission and its picture.</p><button name="action" value="withdraw" class="muted">Confirm withdrawal</button></details><?php endif?></form>
 <?php endif?></section>
 <?php }
- if(!$n)echo '<section>No submissions here yet.</section>';
+ if(!$n&&$mode==='wall'){
+  $empty=['open'=>'No open requests yet.','answered'=>'Answered prayers will appear here when authors mark their requests as answered.','testimonies'=>'No approved testimonies yet.','mine'=>'Your prayer requests and testimonies will appear here, including ones awaiting review.'];
+  echo '<section>'.$empty[$wallTab].'</section>';
+ }elseif(!$n)echo '<section>No submissions here yet.</section>';
  if($gallery)echo '</div>';
 }
