@@ -65,6 +65,38 @@ function items(){
     usort($rows,fn($a,$b)=>$b['date']<=>$a['date']);
     return $rows;
 }
+function passage21($input){
+ global $dir;
+ $input=trim(preg_replace('/\s+/',' ',$input));
+ if(!preg_match('/^([1-3]?[a-zA-Z ]+) ([1-9]\d{0,2}):([1-9]\d{0,2})(?:\s*[-–]\s*([1-9]\d{0,2}))?$/uD',$input,$m))return null;
+ $chapter=(int)$m[2];$first=(int)$m[3];$last=(int)($m[4]??$first);
+ if($last<$first||$last-$first>=10)return null;
+ $books=json_decode(file_get_contents("$dir/kjv-v1.json"),true);
+ foreach($books?:[] as $book){
+  if(strcasecmp($book['name'],$m[1])!==0&&!(strtolower($m[1])==='psalm'&&$book['name']==='Psalms'))continue;
+  $lines=$book['chapters'][$chapter-1]??[];
+  if(!isset($lines[$last-1]))return null;
+  return ['ref'=>$book['name']." $chapter:$first".($last>$first?"–$last":''),'verse'=>implode(' ',array_slice($lines,$first-1,$last-$first+1)),'slug'=>str_replace(' ','_',$book['name'])."-$chapter-$first"];
+ }
+ return null;
+}
+function devotionalFields(){
+ $passage=passage21($_POST['reference']??'');
+ if(!$passage)finish('Enter a valid KJV reference with up to ten verses in one chapter, e.g. Romans 8:1-3.');
+ $points=trim($_POST['prayers']??'');
+ if($points===''||strlen($points)>12000||!preg_match('//u',$points))finish('Add at least one prayer point, up to 3,000 characters in total.');
+ return $passage+['prayers'=>$points];
+}
+if(isset($_GET['daily'])){
+ header('Content-Type: application/json; charset=utf-8');
+ $day=date('Y-m-d');
+ foreach(items() as $item){
+  if(!empty($item['devotional'])&&stage($item)==='Published'&&date('Y-m-d',$item['date'])===$day){
+   exit(json_encode(['id'=>$item['id'],'day'=>$day,'title'=>$item['title'],'body'=>$item['body'],'category'=>$item['category'],'reading'=>$item['devotional']]));
+  }
+ }
+ exit('null');
+}
 if(isset($_GET['feed'])){
     header('Content-Type: application/json; charset=utf-8');
     $feed=array_values(array_filter(items(),fn($x)=>stage($x)==='Published'));
@@ -180,6 +212,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!$isOwner&&!(($role==='Editor'&&in_array($action,['draft','publish','edit','schedule','toggle','reschedule'],true))||($mediaOnly&&$action==='draft'))){
         http_response_code(403);exit('This action requires a different role.');
     }
+    if($action==='previewVerse'){
+        header('Content-Type: application/json');
+        exit(json_encode(passage21($_POST['reference']??'')));
+    }
     if($action==='identity'){
         $previous=identity();$profile=$previous;$incoming=[];
         foreach(['headline'=>400,'intro'=>1000,'bio'=>10000,'location'=>1000,'email'=>254,'phone'=>32,'bannerAlt'=>600]+array_fill_keys(array_keys($channels),600) as $k=>$max){
@@ -221,6 +257,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(in_array($action,['publish','draft','schedule'],true)){
         $release=$action==='schedule'?releaseAt():time();
         $type=$_POST['type']??'';$title=trim($_POST['title']??'');$body=trim($_POST['body']??'');
+        $daily=$type==='Devotional';
+        if($daily){
+            if($mediaOnly){http_response_code(403);exit;}
+            $type='Teachings';$reading=devotionalFields();
+        }
         if(!in_array($type,['Scripture','Teachings','Music','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
         $id=bin2hex(random_bytes(16));
         $category=trim($_POST['category']??'');
@@ -259,12 +300,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             finish('Cover upload failed.');
         }
         $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['featured'=>isset($_POST['featured']),'date'=>$release,'live'=>$action!=='draft'];
+        if($daily)$row['devotional']=$reading;
         if($dataRef!=='')$row['dataRef']=$dataRef;
         if($coverRef!=='')$row['coverRef']=$coverRef;
     }elseif($action==='edit'&&validId($_POST['id']??'')){
         $id=$_POST['id'];
         if(!is_file("$dir/$id.json"))finish('Item unavailable.');
         $row=json_decode(file_get_contents("$dir/$id.json"),true);
+        if(!empty($row['devotional']))$row['devotional']=devotionalFields();
         $row['featured']=isset($_POST['featured']);
         foreach(['title'=>400,'body'=>60000,'category'=>160,'excerpt'=>20000] as $key=>$max){
             $value=trim($_POST[$key]??$row[$key]??'');
@@ -426,8 +469,9 @@ foreach($all as $post){
 <?php endforeach?></tbody></table><?php endif?></details>
 <p><a href="ministry.php?manage=1">Events, broadcasts, announcements and analytics →</a></p><?php endif;if($isOwner):?><p><a href="community.php?review=1">Members, backups and comments →</a></p><?php endif?><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
 <section id="new"><h2>New publication</h2>
+<?php if(!$mediaOnly):?><button type="button" class="alt" id="writeDaily">Write a daily devotional</button><?php endif?>
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
-<label>Section<select name="type"><option>Teachings</option><option>Scripture</option><option>Videos</option><option>Music</option><option>Books</option></select></label>
+<label>Section<select name="type"><option>Teachings</option><?php if(!$mediaOnly):?><option>Devotional</option><?php endif?><option>Scripture</option><option>Videos</option><option>Music</option><option>Books</option></select></label>
 <label><span id="titleLabel">Title</span><input name="title" maxlength="100" required></label>
 <label><input type="checkbox" name="featured" value="1"> Feature on homepage</label>
 <small>For a featured sermon, choose Teachings or Videos and set the category to Sermon. The newest three appear first.</small>
@@ -439,7 +483,13 @@ foreach($all as $post){
 <option data-section="<?=esc($file['post']['type'])?>" value="<?=$file['owner']?>"><?=esc($file['post']['title'])?> · <?=$file['kind']?> · <?=storageLabel($file['size'])?></option>
 <?php endforeach?></select></label>
 <label><span id="fileLabel">Media file</span><input type="file" name="asset"></label>
+<div id="devFields" hidden>
+<small>Today’s latest devotional appears on the homepage and Daily Walk until midnight in Lagos. Published entries remain in Teachings.</small>
+<label>Scripture reference · KJV<input name="reference" maxlength="60" placeholder="Romans 8:1-3"></label>
+<small>Use a full book name and up to 10 verses in one chapter. Preview to check the passage.</small>
+</div>
 <label><span id="textLabel">Text</span><textarea name="body" rows="4" maxlength="15000"></textarea></label>
+<label>Prayer points · One per line<textarea name="prayers" maxlength="3000" rows="4"></textarea></label>
 <label>Book preview (optional)<textarea name="excerpt" rows="4" maxlength="5000"></textarea></label>
 <label>Cover library<select name="coverRef"><option value="">No cover or upload a new one</option>
 <?php foreach($library as $file):if($file['ext']!=='cover')continue;?>
@@ -457,14 +507,14 @@ foreach($all as $post){
 <?php if(!$all):?><p>Your first publication will appear here.</p><?php else:?>
 <input type="search" id="filter" placeholder="Search title, category or section" aria-label="Search posts">
 <div class="pair"><select id="state" aria-label="Status"><option value="">All statuses</option><option>Published</option><option>Scheduled</option><option>Draft</option></select>
-<select id="kind" aria-label="Section filter"><option value="">All sections</option><option>Scripture</option><option>Teachings</option><option>Music</option><option>Books</option><option>Videos</option></select></div><small id="found" role="status"></small>
+<select id="kind" aria-label="Section filter"><option value="">All sections</option><option>Devotional</option><option>Scripture</option><option>Teachings</option><option>Music</option><option>Books</option><option>Videos</option></select></div><small id="found" role="status"></small>
 <?php endif?>
 <?php foreach($all as $item):$state=stage($item);?>
-<section id="entry-<?=$item['id']?>" class="entry" data-state="<?=$state?>" data-kind="<?=esc($item['type'])?>">
+<section id="entry-<?=$item['id']?>" class="entry" data-state="<?=$state?>" data-kind="<?=!empty($item['devotional'])?'Devotional':esc($item['type'])?>">
 <div class="cardhead">
 <?php if(!empty($item['cover'])&&$state==='Published'):?><img class="thumb" loading="lazy" alt="" src="?cover=<?=$item['id']?>">
 <?php else:?><span class="thumb" aria-hidden="true"><?=['Books'=>'✦','Teachings'=>'“ ”','Scripture'=>'✝','Music'=>'♫','Videos'=>'▷'][$item['type']]??'✦'?></span><?php endif?>
-<div><small><?=esc($item['type'])?> · <?=esc($item['category']??'')?> <?=!empty($item['featured'])?'★ Featured':''?></small>
+<div><small><?=!empty($item['devotional'])?'Devotional':esc($item['type'])?> · <?=esc($item['category']??'')?> <?=!empty($item['featured'])?'★ Featured':''?></small>
 <h2><?=esc($item['title'])?></h2>
 <small><?=$state?><?=$state==='Draft'?'':' · '.date('j M Y, H:i',$item['date']).' WAT'?></small></div></div>
 <?php if($state==='Published'):?><a href="./#post-<?=esc($item['id'])?>">View on site ↗</a><?php endif?>
@@ -473,6 +523,8 @@ foreach($all as $post){
 <label>Title<input name="title" value="<?=esc($item['title'])?>" maxlength="100"></label>
 <label><input type="checkbox" name="featured" value="1" <?=!empty($item['featured'])?'checked':''?>> Feature on homepage</label>
 <label>Category<input name="category" value="<?=esc($item['category']??'')?>" maxlength="40"></label>
+<?php if(!empty($item['devotional'])):?><label>Scripture reference<input name="reference" maxlength="60" value="<?=esc($item['devotional']['ref'])?>"></label>
+<label>Prayer points<textarea name="prayers" rows="4" maxlength="3000"><?=esc($item['devotional']['prayers'])?></textarea></label><?php endif?>
 <label>Text<textarea name="body" rows="6" maxlength="15000"><?=esc($item['body'])?></textarea></label>
 <?php if($item['type']==='Books'):?><label>Preview<textarea name="excerpt" maxlength="5000"><?=esc($item['excerpt']??'')?></textarea></label><?php endif?>
 <button name="action" value="edit">Save changes</button></details>
@@ -499,8 +551,11 @@ function adapt(){
  display(fields.asset,!!ext&&!youtube&&!fields.dataRef.value,true);
  display(fields.cover,!fields.coverRef.value);display(fields.excerpt,type==='Books');
  fields.body.required=!ext;
+ const daily=type==='Devotional';
+ document.querySelector('#devFields').hidden=!daily;
+ display(fields.reference,daily,true);display(fields.prayers,daily,true);
  document.querySelector('#titleLabel').textContent=type==='Scripture'?'Scripture reference':'Title';
- document.querySelector('#textLabel').textContent=ext?'Description (optional)':type==='Scripture'?'Passage':'Teaching';
+ document.querySelector('#textLabel').textContent=daily?'Reflection':ext?'Description (optional)':type==='Scripture'?'Passage':'Teaching';
  if(ext){
   if(fields.asset.accept!=='.'+ext)fields.asset.value='';
   fields.asset.accept='.'+ext;
@@ -508,6 +563,7 @@ function adapt(){
  }
 }
 fields.type.onchange=fields.source.onchange=fields.dataRef.onchange=adapt;adapt();
+document.querySelector('#writeDaily')?.addEventListener('click',()=>{fields.type.value='Devotional';adapt();fields.title.focus()});
 const image=document.querySelector('#preview');
 fields.cover.onchange=()=>{
  if(image.src)URL.revokeObjectURL(image.src);
@@ -543,7 +599,14 @@ $('#previewPost').onclick=()=>{
  add('h2',fields.title.value||'Untitled');
  if(fields.coverRef.value)add('img').src=image.src;
  else if(fields.cover.files[0])file('img',fields.cover.files[0]).alt='Cover';
+ if(fields.type.value==='Devotional'){
+  const quote=add('p','Checking the KJV passage…');
+  fetch('panel.php',{method:'POST',body:new URLSearchParams({action:'previewVerse',csrf:fields.csrf.value,reference:fields.reference.value})})
+   .then(r=>r.json()).then(d=>{quote.textContent=d?.verse?d.ref+' · KJV — '+d.verse:'Check your Scripture reference. Use up to ten verses in one chapter.'})
+   .catch(()=>{quote.textContent='Could not load the passage. Check your connection.'});
+ }
  if(fields.body.value)add('p',fields.body.value);
+ if(fields.type.value==='Devotional'){add('h3','Prayer points');add('p',fields.prayers.value)}
  if(!fields.excerpt.disabled&&fields.excerpt.value){add('h3','Book excerpt');add('p',fields.excerpt.value)}
  if(!fields.youtube.disabled&&fields.youtube.value){
   try{
