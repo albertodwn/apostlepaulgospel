@@ -142,9 +142,12 @@ header{border-bottom:1px solid var(--line);margin-bottom:18px}
 .ministryBanner{display:block;width:100%;max-height:440px;object-fit:contain;border-radius:20px;margin-bottom:18px;background:#112340}
 .brand img{object-fit:cover}.welcome>div{min-width:0;overflow-wrap:anywhere}.welcome p,#ministry p{white-space:pre-line;overflow-wrap:anywhere;margin:6px 0}
 #ministry{border-top:1px solid var(--line);padding-top:16px;scroll-margin-top:20px}#ministry a{max-width:100%;overflow-wrap:anywhere}
+#badge{background:#f1c57f;color:#112340;border-radius:20px;padding:2px 6px;font-size:12px}
+#searchBox #bell{display:inline-flex;gap:4px;align-items:center;padding:8px 12px}
+@media(max-width:540px){#finder{flex-basis:100%}#searchBox #bell{margin-left:auto}#bell:before{content:'Alerts'}}
 </style>
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
-<main><div id="searchBox"><a href="community.php">Community</a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
+<main><div id="searchBox"><a href="community.php">Community</a><a href="notifications.html" id="bell" aria-label="Notifications">🔔 <span hidden id="badge"></span></a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
 <div id="dock" hidden><b class="trackName"></b><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
 <div id="minLinks"><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="community.php?social=feed&amp;kind=Testimony">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
 <div id="upcoming"></div><div id="view"></div><details id="reminders"><summary>Daily Scripture reminders</summary>
@@ -594,4 +597,4 @@ if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-stor
  .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.className='feedError';note.textContent='New publications could not load. Refresh to try again.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render()
-</script></html>
+</script><script src="notifications.js"></script></html>
