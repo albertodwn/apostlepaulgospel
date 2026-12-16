@@ -65,8 +65,31 @@ $security=guard($uid);
 if(!$me||$security['blocked']||(int)$security['version']!==(int)($_SESSION['memberVersion']??0)){
  $uid=0;$me=false;unset($_SESSION['memberId'],$_SESSION['memberVersion'],$_SESSION['memberExpiry'],$_SESSION['newCode']);
 }else $_SESSION['memberExpiry']=time()+86400;
+if(isset($_GET['study'])){
+ header('Content-Type: application/json');
+ function studyError($status){http_response_code($status);exit('{}');}
+ if(!$uid)studyError(401);
+ $db->exec("CREATE TABLE IF NOT EXISTS bible_study(uid INTEGER PRIMARY KEY,rev INTEGER DEFAULT 0,items TEXT DEFAULT '{}')");
+ if($_SERVER['REQUEST_METHOD']==='POST'){
+  if(!hash_equals($csrf,$_SERVER['HTTP_X_STUDY']??''))studyError(403);
+  $raw=file_get_contents('php://input',false,null,0,1500001);
+  if(strlen($raw)>1500000)studyError(413);
+  $input=json_decode($raw,true);
+  if(($input['uid']??null)!==$uid||!is_int($input['rev']??null)||!is_array($input['items']??null))studyError(400);
+  foreach($input['items'] as $k=>$v){
+   if(!preg_match('/^[A-Za-z0-9_]{1,30}-[1-9][0-9]{0,2}-[1-9][0-9]{0,2}$/D',(string)$k)||!is_array($v)||count($v)!==3||!is_bool($v['h']??null)||!is_bool($v['b']??null)||!is_string($v['note']??null)||strlen($v['note'])>20000)studyError(400);
+  }
+  queryDb('INSERT OR IGNORE INTO bible_study(uid) VALUES(?)',$uid);
+  $write=queryDb('UPDATE bible_study SET items=?,rev=rev+1 WHERE uid=? AND rev=?',json_encode((object)$input['items'],JSON_UNESCAPED_UNICODE),$uid,$input['rev']);
+  if(!$write->rowCount())studyError(409);
+  exit(json_encode(['rev'=>$input['rev']+1]));
+ }
+ $row=one('SELECT rev,items FROM bible_study WHERE uid=?',$uid);
+ exit(json_encode(['uid'=>$uid,'handle'=>$me['handle'],'csrf'=>$csrf,'rev'=>(int)($row['rev']??0),'items'=>json_decode($row['items']??'{}')]));
+}
 $posts=[];
 if(!isset($_GET['social']))foreach(glob("$dir/*.json") as $file){
+ if(basename($file)==="kjv-v1.json")continue;
  $row=json_decode(file_get_contents($file),true);
  if(!empty($row['live']))$posts[$row['id']]=$row;
 }
@@ -282,7 +305,7 @@ input[type=checkbox]{display:inline;width:18px;height:18px;vertical-align:middle
 #sync:empty{display:none}.socialNav{position:sticky;top:0;background:#faf7ef;padding:8px 0;z-index:2}
 @media(max-width:520px){.socialNav{position:fixed;bottom:0;top:auto;left:0;right:0;gap:4px;padding:7px 5px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #ded6ca}.socialNav a{font-size:12px;padding:12px 4px}body{padding-bottom:calc(134px + env(safe-area-inset-bottom))}}
 </style>
-<nav><a href="./">← Apostle Paul Gospel</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
+<nav><a href="./">← Apostle Paul Gospel</a><a href="bible.html">Bible reader</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
 <header><small>APOSTLE PAUL GOSPEL</small><h1><?=$mod?'Community dashboard':($post?h($post['title']):'Community')?></h1>
 <?php if($post):?><a href="<?=linkPost($id)?>">Open <?=h($post['type'])?> ↗</a><?php elseif(!$mod):?><?=$me?'@'.h($me['handle']):'Save favourites and join the conversation.'?><?php endif?></header>
 <?php if(!empty($_SESSION['notice'])){echo '<aside role="status">'.h($_SESSION['notice']).'</aside>';unset($_SESSION['notice']);}?>
