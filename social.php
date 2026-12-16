@@ -12,6 +12,7 @@ $db->exec("CREATE TABLE IF NOT EXISTS stories(
 $kinds=['Post','Prayer request','Testimony'];
 $mode=(string)($_GET['social']??'');
 $who=(int)($_GET['person']??0);
+$db->exec("CREATE TABLE IF NOT EXISTS answered(story INTEGER PRIMARY KEY,stamp INTEGER)");
 $queue=$mod&&$mode==='review';
 function person($key){
  return one("SELECT s.id,s.uid,s.body,m.handle,m.avatar,length(s.photo) AS pic FROM stories s JOIN members m ON m.id=s.uid LEFT JOIN safeguards g ON g.uid=m.id WHERE s.uid=? AND s.kind='Profile' AND s.status=1 AND coalesce(g.blocked,0)=0",$key);
@@ -113,7 +114,7 @@ if($mode!==''){
  if(!in_array($mode,['feed','profile','people','messages','alerts','review'],true)||($mode==='review'&&!$mod)||(!$uid&&!$queue&&in_array($mode,['messages','alerts'],true))){
    header('Location: community.php');exit;
  }
- $self='community.php?social='.$mode.($mode==='feed'&&isset($_GET['story'])?'&story='.(int)$_GET['story']:'').($who?'&person='.$who:'').($queue?'&review=1':'');
+ $self='community.php?social='.$mode.($mode==='feed'&&in_array($_GET['kind']??'', $kinds,true)?'&kind='.urlencode($_GET['kind']):'').($mode==='feed'&&isset($_GET['story'])?'&story='.(int)$_GET['story']:'').($who?'&person='.$who:'').($queue?'&review=1':'');
 }
 if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($csrf,$_POST['csrf']??'')){http_response_code(403);exit('Refresh and try again.');}
@@ -128,6 +129,14 @@ if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
      if(queryDb('UPDATE responses SET status=1 WHERE id=? AND status=0',$reply['id'])->rowCount()&&$story['uid']!=$reply['uid'])notifyMember($story['uid'],'A comment was approved on your community post.');
    }else queryDb('DELETE FROM responses WHERE id=?',$reply['id']);
    back('Comment review saved.');
+ }
+ if($uid&&!$queue&&$action==='prayer'){
+   if(one("SELECT id FROM stories WHERE uid=? AND id=? AND status=1 AND kind='Prayer request'",$uid,$key)){
+    if(isset($_POST['answered']))queryDb('INSERT OR IGNORE INTO answered VALUES(?,?)',$key,time());
+    else queryDb('DELETE FROM answered WHERE story=?',$key);
+    back('Prayer status updated.');
+   }
+   back('Request unavailable.');
  }
  if($uid&&!$queue&&$action==='presence'){
    if(isset($_POST['visible']))queryDb('INSERT OR REPLACE INTO availability VALUES(?,?)',$uid,time());
@@ -242,7 +251,7 @@ function composeStory($profile=false){
 <section><h2><?=$profile?'Public profile':'Share with the community'?></h2>
 <form method="post" enctype="multipart/form-data"><?=$hidden?>
 <?php if($profile):?><input type="hidden" name="kind" value="Profile"><small>Submitting an update replaces the previous bio and photo after approval. Include a picture again to keep it.</small>
-<?php else:?><label style="display:block;margin-bottom:12px">Type <select name="kind"><?php foreach($kinds as $kind):?><option><?=h($kind)?></option><?php endforeach?></select></label><?php endif?>
+<?php else:?><label style="display:block;margin-bottom:12px">Type <select name="kind"><?php foreach($kinds as $kind):?><option <?=($_GET['kind']??'')===$kind?'selected':''?>><?=h($kind)?></option><?php endforeach?></select></label><?php endif?>
 <label><?=$profile?'Short biography':'Your message'?><textarea name="body" rows="4" maxlength="<?=$profile?300:1500?>" required></textarea></label>
 <label>Optional picture<input type="file" name="picture" accept="image/jpeg,image/png,image/webp"></label>
 <small>JPG, PNG or WebP · up to 4 MB and 12 megapixels. Leave out personal details and other people’s private information.</small>
@@ -311,7 +320,8 @@ function drawSocial(){
   }
  }
  if($mode==='feed'){?>
-<section><h2>Community feed</h2>
+<section><h2><?=['Prayer request'=>'Prayer requests','Testimony'=>'Testimony gallery'][$_GET['kind']??'']??'Community feed'?></h2>
+<nav><a href="?social=feed">All posts</a><a href="?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="?social=feed&amp;kind=Testimony">Testimonies</a></nav>
 <?php if($mine):?><details><summary>Write a post, prayer request or testimony</summary><?php composeStory();?></details>
 <?php elseif($uid):?><a href="?social=profile">Create a public profile to post</a><?php else:?><a href="community.php">Sign in to participate</a><?php endif?>
 <form method="get"><input type="hidden" name="social" value="feed"><label>Show <select name="kind"><option value="">All posts</option><?php foreach($kinds as $kind):?><option <?=($_GET['kind']??'')===$kind?'selected':''?>><?=h($kind)?></option><?php endforeach?></select></label> <button>Filter</button></form></section>
@@ -333,12 +343,18 @@ function drawSocial(){
   $filter=$mode==='feed'?($_GET['kind']??''):'';
   $results=queryDb($select." WHERE status=1 AND kind<>'Profile' AND (?='' OR kind=?) AND (?='' OR uid=?) ORDER BY s.id DESC",$filter,$filter,$mode==='profile'?'yes':'',$person??0);
  }
+ $gallery=($filter??'')==='Testimony';
+ if($gallery)echo '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;align-items:start">';
  $n=0;
  foreach($results as $story){
   if(!$queue&&$mode==='feed'&&(!person($story['uid'])||(isset($_GET['story'])&&(int)$_GET['story']!=$story['id'])))continue;
   $n++;?>
 <section class="story"><small><?=h($story['kind'])?> · <?=$story['status']?'Published':'Pending review'?> · <?=gmdate('j M Y',$story['stamp'])?></small>
 <h3><a href="?social=profile&amp;person=<?=$story['uid']?>">@<?=h($story['handle'])?></a></h3>
+<?php if($story['kind']==='Prayer request'&&$story['status']):
+$answered=one('SELECT stamp FROM answered WHERE story=?',$story['id']);?>
+<b><?=$answered?'Answered prayer':'Prayer requested'?></b>
+<?php if($story['uid']==$uid&&!$queue):?><form method="post"><?=$hidden?><input type="hidden" name="story" value="<?=$story['id']?>"><input type="hidden" name="action" value="prayer"><?php if(!$answered):?><input type="hidden" name="answered" value="1"><?php endif?><button class="muted"><?=$answered?'Reopen request':'Mark as answered'?></button></form><?php endif;endif?>
 <?php picture($story,$story['kind']==='Profile',$queue)?><p><?=h($story['body'])?></p>
 <?php if(!$queue&&$story['status']&&$story['kind']!=='Profile'):
  $sid=(int)$story['id'];$likes=one('SELECT count(*) AS n FROM praise WHERE story=?',$sid)['n'];
@@ -360,4 +376,5 @@ function drawSocial(){
 <?php endif?></section>
 <?php }
  if(!$n)echo '<section>No submissions here yet.</section>';
+ if($gallery)echo '</div>';
 }
