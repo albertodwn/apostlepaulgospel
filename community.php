@@ -104,6 +104,36 @@ function back($msg=''){global $self;$_SESSION['notice']=$msg;header('Location: '
 function linkPost($key){return './#post-'.$key;}
 define('APG_COMMUNITY',true);
 require __DIR__.'/social.php';
+if(isset($_GET['series'])||isset($_GET['dashboard'])){
+ header('Content-Type: application/json; charset=utf-8');
+ header('Cache-Control: private, no-store');
+ $episodes=[];$completed=[];
+ foreach($posts as $key=>$item){
+  if(empty($item['series'])||$item['type']!=='Teachings')continue;
+  $s=$item['series'];
+  $ep=['id'=>$key,'title'=>$item['title'],'name'=>$s['name'],'number'=>$s['number']];
+  if(isset($_GET['series'])){
+   $ep['body']=$item['body'];$ep['video']=$s['video'];
+   foreach(['audio'=>'Music','pdf'=>'Books'] as $kind=>$type){
+    $ref=$s[$kind]??'';
+    if(($posts[$ref]['type']??null)===$type)$ep[$kind]=$ref;
+   }
+  }
+  $episodes[$key]=$ep;
+ }
+ uasort($episodes,fn($a,$b)=>strcasecmp($a['name'],$b['name'])?:$a['number']<=>$b['number']);
+ if($uid)$db->exec('CREATE TABLE IF NOT EXISTS episode_progress(uid INTEGER,post TEXT,PRIMARY KEY(uid,post))');
+ if(isset($_GET['series'])&&$_SERVER['REQUEST_METHOD']==='POST'){
+  if(!$uid||!hash_equals($csrf,$_POST['csrf']??'')||$uid!==(int)($_POST['account']??0)){http_response_code(403);exit('{}');}
+  $key=$_POST['episode']??'';$flag=$_POST['done']??'';
+  if(!isset($episodes[$key])||!in_array($flag,['0','1'],true)){http_response_code(400);exit('{}');}
+  queryDb($flag==='1'?'INSERT OR IGNORE INTO episode_progress(uid,post) VALUES(?,?)':'DELETE FROM episode_progress WHERE uid=? AND post=?',$uid,$key);
+ }
+ if($uid)foreach(queryDb('SELECT post FROM episode_progress WHERE uid=?',$uid) as $mark)
+  if(isset($episodes[$mark['post']]))$completed[]=$mark['post'];
+ $seriesData=['episodes'=>array_values($episodes),'completed'=>$completed];
+ if(isset($_GET['series']))exit(json_encode($seriesData+['account'=>$uid,'csrf'=>$uid?$csrf:null]));
+}
 if(isset($_GET['dashboard'])){
  header('Content-Type: application/json; charset=utf-8');
  $catalog=[];$music=['save'=>[],'playlist'=>[]];$saved=[];$verses=[];
@@ -122,7 +152,7 @@ if(isset($_GET['dashboard'])){
     $verses[$ref]=['h'=>!empty($v['h']),'b'=>!empty($v['b']),'note'=>($v['note']??'')!==''];
   }
  }
- exit(json_encode(['handle'=>$me['handle']??null,'avatar'=>$me['avatar']??null,'catalog'=>(object)$catalog,'music'=>$music,'saved'=>$saved,'verses'=>(object)$verses]));
+ exit(json_encode($seriesData+['handle'=>$me['handle']??null,'avatar'=>$me['avatar']??null,'catalog'=>(object)$catalog,'music'=>$music,'saved'=>$saved,'verses'=>(object)$verses]));
 }
 if(isset($_GET['music'])){
  header('Content-Type: application/json; charset=utf-8');
