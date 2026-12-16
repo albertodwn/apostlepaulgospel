@@ -78,24 +78,48 @@ if(isset($_GET['feed'])){
             $weekly=$q->fetchAll(PDO::FETCH_KEY_PAIR);
         }catch(Throwable $e){$weekly=[];}
     }
-    foreach($feed as &$entry)$entry['weekLikes']=(int)($weekly[$entry['id']]??0);
+    foreach($feed as &$entry){unset($entry['dataRef'],$entry['coverRef']);$entry['weekLikes']=(int)($weekly[$entry['id']]??0);}
     unset($entry);
     exit(json_encode($feed));
 }
+function librarySource($id,$ext,$type=''){
+    global $dir;
+    if(!validId($id)||!is_file("$dir/$id.json")||!is_file("$dir/$id.$ext"))finish('This library file is unavailable.');
+    $src=json_decode(file_get_contents("$dir/$id.json"),true);
+    if($ext==='cover'){
+        if(!in_array($src['cover']??'',['image/png','image/jpeg','image/webp'],true))finish('Choose a valid cover.');
+    }elseif(!in_array($type,['Books','Music','Videos'],true)||($src['type']??'')!==$type||!empty($src['youtube']))finish('Choose a library file for this section.');
+    return $src;
+}
+function storageLabel($n){
+    if($n<1024)return $n.' B';
+    return $n<1048576?round($n/1024,1).' KB':round($n/1048576,2).' MB';
+}
+$preview=false;
+if(isset($_GET['library'])&&(isset($_GET['cover'])||isset($_GET['media']))){
+    ini_set('session.use_strict_mode','1');
+    session_name('APGEditor');
+    session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Strict','read_and_close'=>true]);
+    $preview=is_file("$dir/admin.hash")&&($_SESSION['until']??0)>time();
+    if(!$preview){http_response_code(404);exit;}
+}
 if(isset($_GET['cover'])){
     $id=$_GET['cover'];
-    if(!validId($id)||!is_file("$dir/$id.json")||!is_file("$dir/$id.cover")){http_response_code(404);exit;}
+    if(!validId($id)||!is_file("$dir/$id.json")){http_response_code(404);exit;}
     $row=json_decode(file_get_contents("$dir/$id.json"),true);
-    if(stage($row)!=='Published'||!in_array($row['cover']??'',['image/jpeg','image/png','image/webp'],true)){http_response_code(404);exit;}
+    $source=$row['coverRef']??$id;
+    if((!$preview&&stage($row)!=='Published')||!validId($source)||!is_file("$dir/$source.cover")||!in_array($row['cover']??'',['image/jpeg','image/png','image/webp'],true)){http_response_code(404);exit;}
     header('Content-Type: '.$row['cover']);
-    readfile("$dir/$id.cover");exit;
+    readfile("$dir/$source.cover");exit;
 }
 if(isset($_GET['media'])){
     $id=$_GET['media'];
     if(!validId($id)||!is_file("$dir/$id.json")){http_response_code(404);exit;}
     $row=json_decode(file_get_contents("$dir/$id.json"),true);
-    $file="$dir/$id.data";
-    if(stage($row)!=='Published'||!is_file($file)){http_response_code(404);exit;}
+    $source=$row['dataRef']??$id;
+    if(!validId($source)){http_response_code(404);exit;}
+    $file="$dir/$source.data";
+    if((!$preview&&stage($row)!=='Published')||!is_file($file)){http_response_code(404);exit;}
     $audio=$row['type']==='Music';
     $video=$row['type']==='Videos';
     header('Content-Type: '.($video?'video/mp4':($audio?'audio/mpeg':'application/pdf')));
@@ -196,7 +220,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $excerpt=($type==='Books')?trim($_POST['excerpt']??''):'';
         if(strlen($category)>160||strlen($excerpt)>20000||!preg_match('//u',$category.$excerpt))finish('Check the category and excerpt length.');
         $cover='';
+        $dataRef=$_POST['dataRef']??'';$coverRef=$_POST['coverRef']??'';
         $image=$_FILES['cover']??[];
+        if($coverRef!==''){
+            if(($image['error']??4)!==4)finish('Choose one cover source.');
+            $cover=librarySource($coverRef,'cover')['cover'];
+        }
         if(($image['error']??4)!==4){
             if($image['error']!==0||$image['size']>4*1024*1024)finish('Choose a cover smaller than 4 MB.');
             $info=@getimagesize($image['tmp_name']);
@@ -204,7 +233,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if(!in_array($cover,['image/jpeg','image/png','image/webp'],true)||$info[0]*$info[1]>24000000)finish('Use a JPG, PNG or WebP up to 24 megapixels.');
         }
         $youtube='';
-        if($type==='Videos'&&trim($_POST['youtube']??'')!==''){
+        if($dataRef!==''){
+            if(($_FILES['asset']['error']??4)!==4||trim($_POST['youtube']??'')!=='')finish('Choose one media source.');
+            librarySource($dataRef,'data',$type);
+        }elseif($type==='Videos'&&trim($_POST['youtube']??'')!==''){
             if(($_FILES['asset']['error']??4)!==4)finish('Choose either a YouTube link or an MP4, then try again.');
             $youtube=youtubeId($_POST['youtube']);
             if(!$youtube)finish('Paste a full HTTPS YouTube video or Shorts link, including the video ID.');
@@ -215,11 +247,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if((new finfo(FILEINFO_MIME_TYPE))->file($u['tmp_name'])!==$expected)finish('Choose an MP3 for Music, a PDF for Books or an MP4 for Videos.');
             if(!move_uploaded_file($u['tmp_name'],"$dir/$id.data"))finish('Could not store the file.');
         }elseif(!$body)finish('Enter the passage or teaching.');
-        if($cover&&!move_uploaded_file($image['tmp_name'],"$dir/$id.cover")){
+        if($cover&&$coverRef===''&&!move_uploaded_file($image['tmp_name'],"$dir/$id.cover")){
             if(is_file("$dir/$id.data"))unlink("$dir/$id.data");
             finish('Cover upload failed.');
         }
         $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['featured'=>isset($_POST['featured']),'date'=>$release,'live'=>$action!=='draft'];
+        if($dataRef!=='')$row['dataRef']=$dataRef;
+        if($coverRef!=='')$row['coverRef']=$coverRef;
     }elseif($action==='edit'&&validId($_POST['id']??'')){
         $id=$_POST['id'];
         if(!is_file("$dir/$id.json"))finish('Item unavailable.');
@@ -274,6 +308,10 @@ dialog::backdrop{background:#0b1629ab}#sample p{white-space:pre-wrap}audio,video
 #feedback{color:#80521c;margin:10px 0}button:disabled{opacity:.55}
 #identity{margin-bottom:12px}#brandPreview{padding:20px;border-radius:16px;background:#112340;color:#faf7ef;overflow-wrap:anywhere;margin-bottom:18px}
 #brandPreview p{white-space:pre-line}#logoSample{width:60px;height:60px;object-fit:cover;border-radius:50%}#bannerSample{width:100%;max-height:280px;object-fit:contain}#brandStatus{color:#80521c}
+.files{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px;margin-top:12px}
+#library{margin-bottom:12px;overflow-wrap:anywhere}.mediaCard{min-width:0;border-radius:14px;border:1px solid #ded5c2;background:#faf7ef;padding:14px}
+.mediaCard h3{font:22px Georgia;margin:8px 0 12px}.mediaCard img{width:100%;object-fit:contain}
+.mediaCard button{margin-bottom:0}.mediaCard video{background:#112340;border-radius:10px}.entry:target{outline:2px solid #b08032}
 </style>
 <a href="./">← Apostle Paul Gospel</a><h1>Publishing panel</h1>
 <?php if(isset($_SESSION['message'])){echo '<aside role="status">'.esc($_SESSION['message']).'</aside>';unset($_SESSION['message']);}?>
@@ -305,6 +343,47 @@ try{
 ?>
 <div class="stats"><?php foreach($counts as $name=>$n):?><div><b><?=$n?></b><?=$name?></div><?php endforeach?></div>
 <?php $profile=identity();function fieldValue($key){global $profile;return esc($profile[$key]??'');}?>
+<?php
+$library=[];$usage=[];$bytes=0;
+foreach($all as $post){
+ foreach(['cover','data'] as $ext){
+    $owner=$post[$ext.'Ref']??$post['id'];
+    if(!validId($owner)||!is_file("$dir/$owner.$ext"))continue;
+    $usage[$owner.'.'.$ext][]=$post;
+    if($owner!==$post['id'])continue;
+    $size=filesize("$dir/$owner.$ext");$bytes+=$size;
+    $kind=$ext==='cover'?'Cover':(['Books'=>'PDF','Music'=>'MP3','Videos'=>'MP4'][$post['type']]??'File');
+    $library[]=compact('owner','ext','kind','size','post');
+ }
+}
+?>
+<details class="insights" id="library"><summary>Media library · <?=count($library)?> files · <?=storageLabel($bytes)?></summary>
+<p>Publication uploads only. Reused files count once. YouTube links, branding and community files are excluded.</p>
+<a href="#new">Add files with a new publication ↓</a>
+<small>Save a draft to keep a new upload private. Publishing a reused file makes that file public wherever it is published.</small>
+<?php if($library):?>
+<label>Find a file<input type="search" id="fileSearch" placeholder="Search by post title"></label>
+<select id="format" aria-label="File format"><option value="">All formats</option><option>Cover</option><option>MP3</option><option>MP4</option><option>PDF</option></select>
+<small id="fileCount" role="status"></small>
+<div class="files">
+<?php foreach($library as $file):
+ $id=$file['owner'];$ext=$file['ext'];$kind=$file['kind'];$item=$file['post'];
+ $url='panel.php?library=1&amp;'.($ext==='cover'?'cover':'media').'='.$id;
+ $uses=$usage[$id.'.'.$ext];$public=count(array_filter($uses,fn($p)=>stage($p)==='Published'));?>
+<article class="mediaCard" data-format="<?=$kind?>">
+<small><?=$kind?> · <?=storageLabel($file['size'])?> · <?=$public?'In public use':'Private'?></small>
+<h3><?=esc($item['title'])?></h3>
+<?php if($kind==='Cover'):?><img loading="lazy" src="<?=$url?>" alt="Cover for <?=esc($item['title'])?>">
+<?php elseif($kind==='MP3'):?><audio controls preload="none" src="<?=$url?>"></audio>
+<?php elseif($kind==='MP4'):?><video controls playsinline preload="none" src="<?=$url?>"></video>
+<?php else:?><a href="<?=$url?>">Download PDF</a><?php endif?>
+<details><summary>Used in <?=count($uses)?> <?=count($uses)===1?'post':'posts'?></summary>
+<?php foreach($uses as $use):?><p><a href="#entry-<?=$use['id']?>"><?=esc($use['title'])?></a> · <?=stage($use)?></p><?php endforeach?></details>
+<button type="button" data-pick="<?=$id?>" data-section="<?=$ext==='cover'?'Cover':esc($item['type'])?>"><?=$ext==='cover'?'Use cover':'Use file'?></button>
+</article>
+<?php endforeach?></div>
+<?php else:?><p>Uploaded covers, songs, videos and books will appear here.</p><?php endif?>
+</details>
 <details class="insights" id="identity"><summary>Ministry identity &amp; contact details</summary>
 <form method="post" enctype="multipart/form-data" id="branding"><?=$hidden?>
 <p>Everything you save here is public. Use ministry contact details and images you have permission to share. Leave a field blank to use the default or hide it.</p>
@@ -342,9 +421,17 @@ try{
 <label>Category (optional)<input name="category" maxlength="40" placeholder="Faith, worship, Bible study…"></label>
 <div id="videoFields"><label>Video source<select name="source"><option>YouTube</option><option>MP4</option></select></label>
 <label>YouTube video or Shorts link<input type="url" name="youtube" placeholder="https://youtu.be/…"></label></div>
+<label>Media library<select name="dataRef"><option value="">Upload a new file</option>
+<?php foreach($library as $file):if($file['ext']!=='data')continue;?>
+<option data-section="<?=esc($file['post']['type'])?>" value="<?=$file['owner']?>"><?=esc($file['post']['title'])?> · <?=$file['kind']?> · <?=storageLabel($file['size'])?></option>
+<?php endforeach?></select></label>
 <label><span id="fileLabel">Media file</span><input type="file" name="asset"></label>
 <label><span id="textLabel">Text</span><textarea name="body" rows="4" maxlength="15000"></textarea></label>
 <label>Book preview (optional)<textarea name="excerpt" rows="4" maxlength="5000"></textarea></label>
+<label>Cover library<select name="coverRef"><option value="">No cover or upload a new one</option>
+<?php foreach($library as $file):if($file['ext']!=='cover')continue;?>
+<option value="<?=$file['owner']?>"><?=esc($file['post']['title'])?> · <?=storageLabel($file['size'])?></option>
+<?php endforeach?></select></label>
 <label>Cover or thumbnail (optional)<small>JPG, PNG or WebP · Up to 4 MB</small><input type="file" name="cover" accept="image/jpeg,image/png,image/webp"></label>
 <img id="preview" hidden alt="Selected cover">
 <p><small>Only publish material you can share publicly. Drafts remain private until published.</small></p>
@@ -360,7 +447,7 @@ try{
 <select id="kind" aria-label="Section filter"><option value="">All sections</option><option>Scripture</option><option>Teachings</option><option>Music</option><option>Books</option><option>Videos</option></select></div><small id="found" role="status"></small>
 <?php endif?>
 <?php foreach($all as $item):$state=stage($item);?>
-<section class="entry" data-state="<?=$state?>" data-kind="<?=esc($item['type'])?>">
+<section id="entry-<?=$item['id']?>" class="entry" data-state="<?=$state?>" data-kind="<?=esc($item['type'])?>">
 <div class="cardhead">
 <?php if(!empty($item['cover'])&&$state==='Published'):?><img class="thumb" loading="lazy" alt="" src="?cover=<?=$item['id']?>">
 <?php else:?><span class="thumb" aria-hidden="true"><?=['Books'=>'✦','Teachings'=>'“ ”','Scripture'=>'✝','Music'=>'♫','Videos'=>'▷'][$item['type']]??'✦'?></span><?php endif?>
@@ -391,7 +478,13 @@ function adapt(){
  const type=fields.type.value,video=type==='Videos',youtube=video&&fields.source.value==='YouTube';
  const ext={Books:'pdf',Music:'mp3',Videos:'mp4'}[type];
  display(fields.source,video);display(fields.youtube,youtube,true);
- display(fields.asset,!!ext&&!youtube,true);display(fields.excerpt,type==='Books');
+ for(const opt of fields.dataRef.options){
+  opt.disabled=opt.hidden=!!opt.value&&opt.dataset.section!==type;
+ }
+ if(fields.dataRef.selectedOptions[0]?.disabled||youtube||!ext)fields.dataRef.value='';
+ display(fields.dataRef,!!ext&&!youtube);
+ display(fields.asset,!!ext&&!youtube&&!fields.dataRef.value,true);
+ display(fields.cover,!fields.coverRef.value);display(fields.excerpt,type==='Books');
  fields.body.required=!ext;
  document.querySelector('#titleLabel').textContent=type==='Scripture'?'Scripture reference':'Title';
  document.querySelector('#textLabel').textContent=ext?'Description (optional)':type==='Scripture'?'Passage':'Teaching';
@@ -401,12 +494,17 @@ function adapt(){
   document.querySelector('#fileLabel').textContent=ext.toUpperCase()+' file · Up to 32 MB';
  }
 }
-fields.type.onchange=fields.source.onchange=adapt;adapt();
+fields.type.onchange=fields.source.onchange=fields.dataRef.onchange=adapt;adapt();
 const image=document.querySelector('#preview');
 fields.cover.onchange=()=>{
  if(image.src)URL.revokeObjectURL(image.src);
  image.hidden=!fields.cover.files.length;
  if(!image.hidden)image.src=URL.createObjectURL(fields.cover.files[0]);
+};
+fields.coverRef.onchange=()=>{
+ adapt();
+ if(fields.coverRef.value){image.src='panel.php?library=1&cover='+fields.coverRef.value;image.hidden=false}
+ else fields.cover.onchange();
 };
 for(const field of [fields.asset,fields.cover])field.addEventListener('change',()=>{
  field.setCustomValidity(field.files[0]?.size>(field===fields.cover?4:32)*1048576?'This file exceeds the size limit.':'');
@@ -430,7 +528,8 @@ $('#previewPost').onclick=()=>{
  function file(tag,asset){const el=add(tag);const src=URL.createObjectURL(asset);urls.push(src);el.src=src;return el}
  add('small',fields.type.value+' · '+(fields.category.value||'Preview'));
  add('h2',fields.title.value||'Untitled');
- if(fields.cover.files[0])file('img',fields.cover.files[0]).alt='Cover';
+ if(fields.coverRef.value)add('img').src=image.src;
+ else if(fields.cover.files[0])file('img',fields.cover.files[0]).alt='Cover';
  if(fields.body.value)add('p',fields.body.value);
  if(!fields.excerpt.disabled&&fields.excerpt.value){add('h3','Book excerpt');add('p',fields.excerpt.value)}
  if(!fields.youtube.disabled&&fields.youtube.value){
@@ -441,7 +540,11 @@ $('#previewPost').onclick=()=>{
   }catch{add('p','Check the YouTube link.')}
  }
  const asset=fields.asset.files[0];
- if(!fields.asset.disabled&&asset){
+ if(fields.dataRef.value){
+  const src='panel.php?library=1&media='+fields.dataRef.value;
+  if(fields.type.value==='Books')add('a','Download selected PDF').href=src;
+  else {const player=add(fields.type.value==='Videos'?'video':'audio');player.src=src;player.controls=true}
+ }else if(!fields.asset.disabled&&asset){
   if(fields.type.value==='Books')add('p','PDF · '+asset.name+' · '+(asset.size/1048576).toFixed(2)+' MB');
   else file(fields.type.value==='Videos'?'video':'audio',asset).controls=true;
  }
@@ -511,5 +614,33 @@ branding.onsubmit=async e=>{
  }catch{status.textContent='Could not confirm the save. Check your connection and sign-in.'}
  btn.disabled=false;
 };
+function filterFiles(){
+ let n=0;
+ for(const card of document.querySelectorAll('.mediaCard')){
+  card.hidden=!!(($('#format').value&&card.dataset.format!==$('#format').value)||!card.textContent.toLowerCase().includes($('#fileSearch').value.trim().toLowerCase()));
+  if(!card.hidden)n++;
+ }
+ $('#fileCount').textContent=n+' matching files';
+}
+if($('#fileSearch')){
+ $('#fileSearch').oninput=$('#format').onchange=filterFiles;filterFiles();
+}
+for(const link of document.querySelectorAll('.mediaCard a[href^="#entry-"]'))link.onclick=()=>{
+ $('#filter').value=$('#state').value=$('#kind').value='';filterPosts();
+};
+for(const button of document.querySelectorAll('[data-pick]'))button.onclick=()=>{
+ if(sending)return;
+ const type=button.dataset.section;
+ if(type==='Cover'){
+  fields.coverRef.value=button.dataset.pick;
+  fields.coverRef.onchange();
+ }else{
+  fields.type.value=type;
+  if(type==='Videos')fields.source.value='MP4';
+  fields.dataRef.value=button.dataset.pick;adapt();
+ }
+ $('#new').scrollIntoView();
+};
+if(location.hash==='#library')$('#library').open=true;
 </script>
 <?php endif?></html>
