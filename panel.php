@@ -5,7 +5,7 @@ header('Cache-Control: private, no-store');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 $nonce=bin2hex(random_bytes(16));
-header("Content-Security-Policy: script-src 'nonce-$nonce'; img-src 'self' blob:; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: script-src 'nonce-$nonce'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob:; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 umask(0077);
 $dir=dirname(__DIR__).'/.apg-content';
 if (!is_dir($dir) && !@mkdir($dir,0700) && !is_dir($dir)) {
@@ -26,19 +26,30 @@ function youtubeId(string $url): string {
     }
     return is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{11}$/D',$key)?$key:'';
 }
+date_default_timezone_set('Africa/Lagos');
+function stage($row){
+    return empty($row['live'])?'Draft':($row['date']>time()?'Scheduled':'Published');
+}
+function releaseAt(){
+    $value=$_POST['release']??'';
+    $at=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$value);
+    if(!$at||$at->format('Y-m-d\TH:i')!==$value||$at->getTimestamp()<=time())finish('Choose a future date and time in Lagos.');
+    return $at->getTimestamp();
+}
 function items(){
     global $dir;
     $rows=[];
     foreach(glob("$dir/*.json") as $path){
+        if(!validId(basename($path,".json")))continue;
         $row=json_decode(file_get_contents($path),true);
-        if($row)$rows[]=$row;
+        if(is_array($row)&&validId($row['id']??'')&&isset($row['date']))$rows[]=$row;
     }
     usort($rows,fn($a,$b)=>$b['date']<=>$a['date']);
     return $rows;
 }
 if(isset($_GET['feed'])){
     header('Content-Type: application/json; charset=utf-8');
-    $feed=array_values(array_filter(items(),fn($x)=>$x['live']));
+    $feed=array_values(array_filter(items(),fn($x)=>stage($x)==='Published'));
     $weekly=[];
     if($feed&&is_file("$dir/community.sqlite")){
         try{
@@ -57,7 +68,7 @@ if(isset($_GET['cover'])){
     $id=$_GET['cover'];
     if(!validId($id)||!is_file("$dir/$id.json")||!is_file("$dir/$id.cover")){http_response_code(404);exit;}
     $row=json_decode(file_get_contents("$dir/$id.json"),true);
-    if(empty($row['live'])||!in_array($row['cover']??'',['image/jpeg','image/png','image/webp'],true)){http_response_code(404);exit;}
+    if(stage($row)!=='Published'||!in_array($row['cover']??'',['image/jpeg','image/png','image/webp'],true)){http_response_code(404);exit;}
     header('Content-Type: '.$row['cover']);
     readfile("$dir/$id.cover");exit;
 }
@@ -66,7 +77,7 @@ if(isset($_GET['media'])){
     if(!validId($id)||!is_file("$dir/$id.json")){http_response_code(404);exit;}
     $row=json_decode(file_get_contents("$dir/$id.json"),true);
     $file="$dir/$id.data";
-    if(!$row['live']||!is_file($file)){http_response_code(404);exit;}
+    if(stage($row)!=='Published'||!is_file($file)){http_response_code(404);exit;}
     $audio=$row['type']==='Music';
     $video=$row['type']==='Videos';
     header('Content-Type: '.($video?'video/mp4':($audio?'audio/mpeg':'application/pdf')));
@@ -92,7 +103,12 @@ $account="$dir/admin.hash";
 $first=!is_file($account);
 $admin=!$first&&($_SESSION['until']??0)>time();
 if($admin)$_SESSION['until']=time()+3600;
-function finish($msg){
+function finish($msg,$saved=false){
+    if(($_SERVER['HTTP_X_PANEL']??'')==='upload'){
+        header('Content-Type: application/json');
+        if($saved)$_SESSION['message']=$msg;
+        exit(json_encode(['ok'=>$saved,'message'=>$msg]));
+    }
     $_SESSION['message']=$msg;
     header('Location: panel.php',true,303);exit;
 }
@@ -101,6 +117,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $action=$_POST['action']??'';
     if($action==='logout'){session_destroy();header('Location: panel.php');exit;}
     if(!$admin){
+        if(($_SERVER['HTTP_X_PANEL']??'')==='upload')finish('Sign in again in another tab and refresh this page before publishing.');
         $pw=$_POST['password']??'';
         if($first){
             if(!hash_equals('2c83d81f4acc611235d94897a4d68cdc774fb070b5f30aea8b9d37c1fa4f3247',hash('sha256',strtolower(trim($_POST['code']??''))))||strlen($pw)<14||strlen($pw)>72)
@@ -114,7 +131,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         session_regenerate_id(true);unset($_SESSION['csrf']);$_SESSION['until']=time()+3600;finish('Signed in.');
     }
-    if(in_array($action,['publish','draft'],true)){
+    if(in_array($action,['publish','draft','schedule'],true)){
+        $release=$action==='schedule'?releaseAt():time();
         $type=$_POST['type']??'';$title=trim($_POST['title']??'');$body=trim($_POST['body']??'');
         if(!in_array($type,['Scripture','Teachings','Music','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
         $id=bin2hex(random_bytes(16));
@@ -145,7 +163,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if(is_file("$dir/$id.data"))unlink("$dir/$id.data");
             finish('Cover upload failed.');
         }
-        $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['featured'=>isset($_POST['featured']),'date'=>time(),'live'=>$action==='publish'];
+        $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['featured'=>isset($_POST['featured']),'date'=>$release,'live'=>$action!=='draft'];
     }elseif($action==='edit'&&validId($_POST['id']??'')){
         $id=$_POST['id'];
         if(!is_file("$dir/$id.json"))finish('Item unavailable.');
@@ -158,16 +176,24 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         if(!$row['title']||(!$row['body']&&in_array($row['type'],['Teachings','Scripture'],true)))finish('Title and text are required for readings.');
 
-    }elseif($action==='toggle'&&validId($_POST['id']??'')){
+    }elseif(in_array($action,['toggle','reschedule'],true)&&validId($_POST['id']??'')){
         $id=$_POST['id'];if(!is_file("$dir/$id.json"))finish('Item unavailable.');
-        $row=json_decode(file_get_contents("$dir/$id.json"),true);$row['live']=!$row['live'];
+        $row=json_decode(file_get_contents("$dir/$id.json"),true);
+        if($action==='reschedule'){
+            if(stage($row)==='Published')finish('Unpublish before scheduling this post again.');
+            $row['date']=releaseAt();$row['live']=true;
+        }else{
+            $row['live']=!$row['live'];
+            if($row['live'])$row['date']=time();
+        }
     }else finish('Choose a publishing action.');
     $temp=tempnam($dir,'pending');$data=json_encode($row,JSON_THROW_ON_ERROR);
     if(!$temp||file_put_contents($temp,$data)!==strlen($data)||!rename($temp,"$dir/$id.json"))finish('Could not save. Check storage.');
-    if($row['live'])$_SESSION['viewPost']=$id;
-    if($action==='draft')finish('Draft saved privately.');
+    if(stage($row)==='Published')$_SESSION['viewPost']=$id;
+    if(stage($row)==='Scheduled')finish('Scheduled for '.date('j M Y, H:i',$row['date']).' Lagos time.',true);
+    if($action==='draft')finish('Draft saved privately.',true);
     if($action==='edit')finish('Changes saved.');
-    finish($row['live']?'Published to the website.':'Hidden from the website.');
+    finish($row['live']?'Published to the website.':'Saved as a private draft.',true);
 }
 ?>
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -181,7 +207,16 @@ body{margin:24px auto;padding:0 16px 52px}h1{font-size:clamp(30px,5vw,40px)}asid
 .stats,.pair{display:grid;gap:10px;grid-template-columns:repeat(3,1fr);margin:16px 0}.pair{grid-template-columns:1fr 1fr;margin:0}.stats div{background:#112340;color:white;border-radius:14px;padding:16px 10px;text-align:center;font-size:13px}.stats b{display:block;color:#f1c57f;font:32px Georgia;margin-bottom:4px}
 [hidden]{display:none!important}.alt{background:#faf7ef;color:#112340;border:1px solid #c5b397}
 summary{cursor:pointer;color:#815924;margin:14px 0}section button:last-child{margin-bottom:0}img{max-width:100%;max-height:160px;border-radius:10px}
-input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle;margin:6px 6px 8px 0}</style>
+input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle;margin:6px 6px 8px 0}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;padding:10px 3px;border-bottom:1px solid #eee4d3}th:first-child,td:first-child{text-align:left}
+.insights{border:1px solid #ded5c2;background:white;padding:0 16px 10px;border-radius:16px}
+.pair{grid-template-columns:repeat(2,minmax(0,1fr))}input[type=datetime-local]{appearance:none;min-width:0;width:100%;max-width:100%}
+.cardhead{display:flex;gap:14px;align-items:center}.cardhead>div{min-width:0}.cardhead h2{margin:6px 0}
+.thumb{background:#112340;color:#f1c57f;border-radius:12px;flex:0 0 66px;width:66px;height:80px;display:grid;place-items:center;font:32px Georgia;object-fit:cover}
+.entry{padding:18px}.entry summary,.insights summary{font-weight:600}
+dialog{border:0;border-radius:18px;width:min(94%,620px);color:#112340;padding:22px;overflow-wrap:anywhere}
+dialog::backdrop{background:#0b1629ab}#sample p{white-space:pre-wrap}audio,video,progress{width:100%;max-height:280px;accent-color:#80521c}
+#feedback{color:#80521c;margin:10px 0}button:disabled{opacity:.55}
+</style>
 <a href="./">← Apostle Paul Gospel</a><h1>Publishing panel</h1>
 <?php if(isset($_SESSION['message'])){echo '<aside role="status">'.esc($_SESSION['message']).'</aside>';unset($_SESSION['message']);}?>
 <?php if($admin&&isset($_SESSION['viewPost'])):?>
@@ -194,8 +229,30 @@ input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle
 <label><?=$first?'Create a password (14–72 bytes)':'Password'?><input type="password" name="password" autocomplete="<?=$first?'new':'current'?>-password" required></label>
 <button><?=$first?'Create account':'Sign in'?></button></form></section>
 <?php else:?>
-<?php $all=items();$count=count(array_filter($all,fn($item)=>$item['live']));?>
-<div class="stats"><div><b><?=count($all)?></b>Total posts</div><div><b><?=$count?></b>Published</div><div><b><?=count($all)-$count?></b>Private</div></div>
+<?php
+$all=items();$counts=['Published'=>0,'Scheduled'=>0,'Draft'=>0];
+foreach($all as $item)$counts[stage($item)]++;
+$metrics=['home'=>'App loads','music'=>'Music plays','video'=>'Video starts or clicks','pdf'=>'Book download clicks','broadcast'=>'Broadcast player opens','share'=>'Share actions'];
+$numbers=[];
+try{
+ if(is_file("$dir/community.sqlite")){
+  $db=new PDO('sqlite:'.$dir.'/community.sqlite');
+  $db->exec('PRAGMA query_only=ON');
+  $stats=$db->prepare("SELECT metric,sum(CASE WHEN day>=? THEN n ELSE 0 END) AS recent,sum(CASE WHEN day<? THEN n ELSE 0 END) AS prior FROM activity WHERE day>=? GROUP BY metric");
+  $week=date('Y-m-d',strtotime('-6 days'));
+  $stats->execute([$week,$week,date('Y-m-d',strtotime('-13 days'))]);
+  foreach($stats as $stat)$numbers[$stat['metric']]=$stat;
+ }
+}catch(Throwable $e){$numbers=[];}
+?>
+<div class="stats"><?php foreach($counts as $name=>$n):?><div><b><?=$n?></b><?=$name?></div><?php endforeach?></div>
+<details class="insights"><summary>Audience activity · Last 7 days</summary>
+<small>Includes today in Lagos. Change compares actions with the previous seven days. A visitor can count more than once.</small>
+<?php if(!$numbers):?><p>No activity data available yet.</p><?php else:?>
+<table><thead><tr><th>Activity</th><th>Total</th><th>Change</th></tr></thead><tbody>
+<?php foreach($metrics as $k=>$label):$n=(int)($numbers[$k]['recent']??0);$diff=$n-(int)($numbers[$k]['prior']??0);?>
+<tr><td><?=$label?></td><td><?=$n?></td><td><?=$diff>0?'+':''?><?=$diff?></td></tr>
+<?php endforeach?></tbody></table><?php endif?></details>
 <p><a href="ministry.php?manage=1">Events, broadcasts, announcements and analytics →</a></p><p><a href="community.php?review=1">Members, backups and comments →</a></p><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
 <section id="new"><h2>New publication</h2>
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
@@ -212,14 +269,26 @@ input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle
 <label>Cover or thumbnail (optional)<small>JPG, PNG or WebP · Up to 4 MB</small><input type="file" name="cover" accept="image/jpeg,image/png,image/webp"></label>
 <img id="preview" hidden alt="Selected cover">
 <p><small>Only publish material you can share publicly. Drafts remain private until published.</small></p>
-<div class="pair"><button name="action" value="draft" class="alt">Save draft</button><button name="action" value="publish">Publish now</button></div></form></section>
+<button type="button" id="previewPost" class="alt">Preview publication ↗</button>
+<dialog id="sample"><button type="button" id="closeSample">Close preview</button><div></div></dialog>
+<details><summary>Schedule a release</summary><label>Release time in Lagos (WAT)<input type="datetime-local" name="release"></label><button name="action" value="schedule">Schedule publication</button></details>
+<progress hidden id="meter" max="100" aria-label="Upload progress"></progress><div id="feedback" role="status"></div>
+<div class="pair"><button name="action" value="draft"  class="alt">Save draft</button><button name="action" value="publish">Publish now</button></div></form></section>
 <h2 id="manage">Manage posts</h2>
 <?php if(!$all):?><p>Your first publication will appear here.</p><?php else:?>
 <input type="search" id="filter" placeholder="Search title, category or section" aria-label="Search posts">
+<div class="pair"><select id="state" aria-label="Status"><option value="">All statuses</option><option>Published</option><option>Scheduled</option><option>Draft</option></select>
+<select id="kind" aria-label="Section filter"><option value="">All sections</option><option>Scripture</option><option>Teachings</option><option>Music</option><option>Books</option><option>Videos</option></select></div><small id="found" role="status"></small>
 <?php endif?>
-<?php foreach($all as $item):?>
-<section class="entry"><small><?=esc($item['type'])?> · <?=esc($item['category']??'')?> · <?=$item['live']?'Published':'Private'?></small><h2><?=esc($item['title'])?></h2>
-<?php if($item['live']):?><a href="./#post-<?=esc($item['id'])?>">View on site ↗</a><?php endif?>
+<?php foreach($all as $item):$state=stage($item);?>
+<section class="entry" data-state="<?=$state?>" data-kind="<?=esc($item['type'])?>">
+<div class="cardhead">
+<?php if(!empty($item['cover'])&&$state==='Published'):?><img class="thumb" loading="lazy" alt="" src="?cover=<?=$item['id']?>">
+<?php else:?><span class="thumb" aria-hidden="true"><?=['Books'=>'✦','Teachings'=>'“ ”','Scripture'=>'✝','Music'=>'♫','Videos'=>'▷'][$item['type']]??'✦'?></span><?php endif?>
+<div><small><?=esc($item['type'])?> · <?=esc($item['category']??'')?> <?=!empty($item['featured'])?'★ Featured':''?></small>
+<h2><?=esc($item['title'])?></h2>
+<small><?=$state?><?=$state==='Draft'?'':' · '.date('j M Y, H:i',$item['date']).' WAT'?></small></div></div>
+<?php if($state==='Published'):?><a href="./#post-<?=esc($item['id'])?>">View on site ↗</a><?php endif?>
 <form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=esc($item['id'])?>">
 <details><summary>Edit text</summary>
 <label>Title<input name="title" value="<?=esc($item['title'])?>" maxlength="100"></label>
@@ -228,7 +297,10 @@ input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle
 <label>Text<textarea name="body" rows="6" maxlength="15000"><?=esc($item['body'])?></textarea></label>
 <?php if($item['type']==='Books'):?><label>Preview<textarea name="excerpt" maxlength="5000"><?=esc($item['excerpt']??'')?></textarea></label><?php endif?>
 <button name="action" value="edit">Save changes</button></details>
-<button class="alt" name="action" value="toggle"><?=$item['live']?'Unpublish':'Publish'?></button></form></section>
+<?php if($state!=='Published'):?><details><summary><?=$state==='Scheduled'?'Change release time':'Schedule draft'?></summary>
+<label>Release time in Lagos (WAT)<input type="datetime-local" name="release" value="<?=$state==='Scheduled'?date('Y-m-d\TH:i',$item['date']):''?>"></label>
+<button name="action" value="reschedule">Save schedule</button></details><?php endif?>
+<button class="alt" name="action" value="toggle"><?=['Scheduled'=>'Cancel schedule and keep draft','Published'=>'Unpublish','Draft'=>'Publish now'][$state]?></button></form></section>
 <?php endforeach?>
 <form method="post"><?=$hidden?><button name="action" value="logout">Sign out</button></form>
 <script nonce="<?=$nonce?>">
@@ -261,8 +333,70 @@ for(const field of [fields.asset,fields.cover])field.addEventListener('change',(
  field.setCustomValidity(field.files[0]?.size>(field===fields.cover?4:32)*1048576?'This file exceeds the size limit.':'');
  field.reportValidity();
 });
-document.querySelector('#filter')?.addEventListener('input',e=>{
- document.querySelectorAll('.entry').forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase()));
-});
+const $=s=>document.querySelector(s),form=$('#editor'),sample=$('#sample'),feedback=$('#feedback'),meter=$('#meter');
+function filterPosts(){
+ let count=0;
+ for(const card of document.querySelectorAll('.entry')){
+  card.hidden=!!(($('#state').value&&card.dataset.state!==$('#state').value)||($('#kind').value&&card.dataset.kind!==$('#kind').value)||!card.querySelector('.cardhead').textContent.toLowerCase().includes($('#filter').value.trim().toLowerCase()));
+  if(!card.hidden)count++;
+ }
+ $('#found').textContent=count+' matching posts';
+}
+for(const input of document.querySelectorAll('#filter,#state,#kind'))input.oninput=filterPosts;
+if($('#filter'))filterPosts();
+let urls=[];
+$('#previewPost').onclick=()=>{
+ const box=sample.querySelector('div');box.replaceChildren();
+ function add(tag,text=''){const node=document.createElement(tag);node.textContent=text;box.append(node);return node}
+ function file(tag,asset){const el=add(tag);const src=URL.createObjectURL(asset);urls.push(src);el.src=src;return el}
+ add('small',fields.type.value+' · '+(fields.category.value||'Preview'));
+ add('h2',fields.title.value||'Untitled');
+ if(fields.cover.files[0])file('img',fields.cover.files[0]).alt='Cover';
+ if(fields.body.value)add('p',fields.body.value);
+ if(!fields.excerpt.disabled&&fields.excerpt.value){add('h3','Book excerpt');add('p',fields.excerpt.value)}
+ if(!fields.youtube.disabled&&fields.youtube.value){
+  try{
+   const u=new URL(fields.youtube.value);
+   if(u.protocol!=='https:'||!['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(u.hostname))throw Error();
+   const link=add('a','Preview on YouTube ↗');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';
+  }catch{add('p','Check the YouTube link.')}
+ }
+ const asset=fields.asset.files[0];
+ if(!fields.asset.disabled&&asset){
+  if(fields.type.value==='Books')add('p','PDF · '+asset.name+' · '+(asset.size/1048576).toFixed(2)+' MB');
+  else file(fields.type.value==='Videos'?'video':'audio',asset).controls=true;
+ }
+ sample.showModal();
+};
+$('#closeSample').onclick=()=>sample.close();
+sample.onclose=()=>{sample.querySelector('div').replaceChildren();urls.forEach(url=>URL.revokeObjectURL(url));urls=[]};
+let sending=false;
+form.onsubmit=e=>{
+ e.preventDefault();if(sending)return;
+ const action=e.submitter?.value;
+ if(!['draft','publish','schedule'].includes(action))return;
+ if(action==='schedule'&&!fields.release.value){feedback.textContent='Choose a release time in Lagos.';fields.release.focus();return}
+ const data=new FormData(form);data.set('action',action);
+ const req=new XMLHttpRequest();
+ req.open('POST','panel.php');req.setRequestHeader('X-Panel','upload');req.responseType='json';
+ function lock(state){
+  sending=state;meter.hidden=!state;
+  for(const input of form.elements)if(input.matches('button,input,textarea,select'))input.disabled=state;
+  if(!state)adapt();
+ }
+ lock(true);meter.removeAttribute('value');feedback.textContent='Sending…';
+ req.upload.onprogress=event=>{
+  if(event.lengthComputable){
+   meter.value=Math.floor(100*event.loaded/event.total);
+   feedback.textContent=meter.value===100?'Upload complete. Saving…':'Uploading · '+meter.value+'%';
+  }
+ };
+ req.onload=()=>{
+  if(req.response?.ok){location.assign('panel.php');return}
+  lock(false);feedback.textContent=req.response?.message||(req.status===403?'Session expired. Refresh and sign in again.':'Could not save. Check the file size and connection.');
+ };
+ req.onerror=req.onabort=()=>{lock(false);feedback.textContent='Connection interrupted. Check Manage posts before retrying.'};
+ req.send(data);
+};
 </script>
 <?php endif?></html>
