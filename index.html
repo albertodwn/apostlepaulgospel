@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#112340">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="AP Gospel"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/app.webmanifest">
 <link rel="apple-touch-icon" href="/icon.php?size=180">
 <link rel="icon" href="/icon.php?size=192" type="image/png">
@@ -167,7 +168,27 @@ body:has(#player[open]){overflow:hidden}
 .trackTools{justify-content:flex-start}.trackTools button{padding:8px 10px;font-size:13px}
 #songLibrary{grid-column:1/-1;border:1px solid var(--line);padding:14px;border-radius:16px}
 #songLibrary button{margin:4px}#songLibrary small{display:block;letter-spacing:1px}
+#connection{background:#f2cb87;color:#112340;padding:10px 14px;border-radius:12px;margin:8px 0;font-size:14px}
+#offlinePanel{padding:12px 0;margin:0;border-top:1px solid #b59b7060}
+#offlineTitle{cursor:pointer;color:var(--accent,var(--gold));font-weight:600}
+#offlineStatus{font-size:15px}#saveBible{color:#112340;background:#f2c783}#saveBible[hidden],#removeBible[hidden]{display:none}
+#launch{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 45%,#253d60,#112340 65%);color:#fff8ec;font:clamp(23px,6vw,36px) Georgia;pointer-events:none;animation:launchOut .32s .55s both}
+#launch img{width:96px;height:96px;border-radius:26px;margin-bottom:18px}#launch small{color:#efc27c;letter-spacing:6px;margin-top:10px}
+#launch[hidden]{display:none}@keyframes launchOut{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#launch{display:none}}
+#appTools{margin:12px 0 20px;padding:10px 14px;border:1px solid var(--line);border-radius:16px}
+#appTools>summary{cursor:pointer;font-size:14px;color:var(--accent);font-weight:600}
+#appTools p{font-size:14px}#appTools button{margin-bottom:8px}
+@media(max-width:830px){nav button{min-height:50px}nav{padding-inline:6px;box-shadow:0 -3px 18px #09183012}
+#minLinks{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:5px}
+#minLinks a{flex:none;min-height:44px;scroll-snap-align:start}#minLinks a:nth-child(2){border-color:var(--accent)}}
 </style>
+<div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
+<script>
+if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
+ try{if(!sessionStorage.apgLaunch){document.getElementById('launch').hidden=false;sessionStorage.apgLaunch='1'}}catch{}
+}
+</script>
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
 <main><div id="searchBox"><a href="community.php">Community</a><a href="notifications.html" id="bell" aria-label="Notifications"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7M10 20q2 3 4 0M12 2v2"/></svg><span hidden id="badge"></span></a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
 <dialog id="player" aria-labelledby="songTitle"><div class="playerBody">
@@ -185,13 +206,17 @@ body:has(#player[open]){overflow:hidden}
 </div></dialog>
 <div id="dock" hidden><button id="expand"><b class="trackName"></b><span>Now playing ↗</span></button><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
 <div id="minLinks"><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="community.php?social=feed&amp;kind=Testimony">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
-<div id="upcoming"></div><div id="view"></div><details id="reminders"><summary>Daily Scripture reminders</summary>
+<div id="connection" role="status" hidden></div><details id="appTools"><summary>Install app &amp; offline Bible</summary>
+<div id="installHelp"><p><b>iPhone or iPad</b> · In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown and tap Add.</p>
+<p><b>Android</b> · Choose Install app or Add to Home screen in your browser menu.</p>
+<p>Open the app from your home screen and save the Bible there before going offline.</p>
+<button id="install" hidden>Install app</button></div>
+<details id="offlinePanel"><summary id="offlineTitle">Offline Bible</summary>
+<p id="offlineStatus" role="status">Checking offline storage…</p>
+<button type="button" id="saveBible">Save for offline</button><button type="button" id="removeBible" hidden>Remove download</button></details></details><div id="upcoming"></div><div id="view"></div><details id="reminders"><summary>Daily Scripture reminders</summary>
 <p>Choose a local time and import the calendar file once. The eight readings repeat in rotation. Allow alerts in your calendar app to get a daily reminder.</p>
 <form class="row" id="calendarForm"><label>Time <input type="time" value="07:00" id="atTime" required></label><button>Download calendar</button></form></details>
-<footer><details style="margin-bottom:18px"><summary style="cursor:pointer;font-size:16px">Install Apostle Paul Gospel</summary>
-<p>On iPhone, open this page in Safari, tap Share and choose Add to Home Screen. If offered, turn on Open as Web App.</p>
-<p>On Android, open the browser menu and choose Install app or Add to Home screen. An internet connection is required.</p>
-<button id="install" hidden>Install app</button></details><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
+<footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
 <template id="land">
 <svg viewBox="0 0 520 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs><radialGradient id="sky" cx=".7" cy=".58" r=".62"><stop stop-color="#ebad66"/><stop offset=".54" stop-color="#405170"/><stop offset="1" stop-color="#112340"/></radialGradient><linearGradient id="fade"><stop stop-color="#112340"/><stop offset=".52" stop-color="#112340" stop-opacity="0"/></linearGradient></defs>
@@ -205,7 +230,15 @@ body:has(#player[open]){overflow:hidden}
 <path stroke="#13223a" stroke-width="9" d="M356 194V286M324 226H388"/>
 <rect width="520" height="450" fill="url(#fade)"/></svg></template>
 <script>
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
+ document.querySelector('#installHelp').hidden=true;
+ document.querySelector('#appTools>summary').textContent='Offline reading';
+}
+if(location.hash==='#offline'){
+ document.querySelector('#appTools').open=document.querySelector('#offlinePanel').open=true;
+}
+window.addEventListener('appinstalled',()=>{document.querySelector('#installHelp').hidden=true});
+
 const installBtn=document.querySelector('#install');
 window.addEventListener('beforeinstallprompt',e=>{
  e.preventDefault();installBtn.hidden=false;
@@ -234,7 +267,9 @@ const icons=['M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M5 3H19V2
 function clearSearch(){finder.value='';matches.replaceChildren();finder.blur()}
 function go(n){
  clearSearch();playing=false;page=n;
- history.replaceState(null,'','#'+pages[n].toLowerCase());render();scrollTo(0,0);
+ const dest='#'+pages[n].toLowerCase();
+ if(location.hash!==dest)history.pushState(null,'',dest);
+ render();scrollTo(0,0);
 }
 function read(n){
  if(location.hash==='#reminders'||location.hash.startsWith('#post-'))history.replaceState(null,'','#scripture');
@@ -771,7 +806,7 @@ if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-stor
  if(targetPost()){page=route();render()}
  else {showPosts();if(location.hash.startsWith('#post-')){const msg=document.createElement('p');msg.textContent='This post is no longer available.';view.prepend(msg)}}
  search()}})
- .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.className='feedError';note.textContent='New publications could not load. Refresh to try again.';document.querySelector('footer').prepend(note)});
+ .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.className='feedError';note.textContent=navigator.onLine?'New publications could not load. Refresh to try again.':'Reconnect to load new publications.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render()
-</script><script src="notifications.js"></script></html>
+</script><script src="/offline.js"></script><script src="notifications.js"></script></html>
