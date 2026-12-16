@@ -150,6 +150,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }else finish('Choose a publishing action.');
     $temp=tempnam($dir,'pending');$data=json_encode($row,JSON_THROW_ON_ERROR);
     if(!$temp||file_put_contents($temp,$data)!==strlen($data)||!rename($temp,"$dir/$id.json"))finish('Could not save. Check storage.');
+    if($row['live'])$_SESSION['viewPost']=$id;
     if($action==='draft')finish('Draft saved privately.');
     if($action==='edit')finish('Changes saved.');
     finish($row['live']?'Published to the website.':'Hidden from the website.');
@@ -169,6 +170,9 @@ summary{cursor:pointer;color:#815924;margin:14px 0}section button:last-child{mar
 </style>
 <a href="./">← Apostle Paul Gospel</a><h1>Publishing panel</h1>
 <?php if(isset($_SESSION['message'])){echo '<aside role="status">'.esc($_SESSION['message']).'</aside>';unset($_SESSION['message']);}?>
+<?php if($admin&&isset($_SESSION['viewPost'])):?>
+<p><a href="./#post-<?=esc($_SESSION['viewPost'])?>">View on site ↗</a></p>
+<?php unset($_SESSION['viewPost']);endif?>
 <?php if(!$admin):?>
 <section><h2><?=$first?'Set up your administrator account':'Administrator sign in'?></h2>
 <form method="post"><?=$hidden?>
@@ -178,7 +182,7 @@ summary{cursor:pointer;color:#815924;margin:14px 0}section button:last-child{mar
 <?php else:?>
 <?php $all=items();$count=count(array_filter($all,fn($item)=>$item['live']));?>
 <div class="stats"><div><b><?=count($all)?></b>Total posts</div><div><b><?=$count?></b>Published</div><div><b><?=count($all)-$count?></b>Private</div></div>
-<div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
+<p><a href="community.php?review=1">Review community comments →</a></p><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
 <section id="new"><h2>New publication</h2>
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
 <label>Section<select name="type"><option>Teachings</option><option>Scripture</option><option>Videos</option><option>Music</option><option>Books</option></select></label>
@@ -199,6 +203,7 @@ summary{cursor:pointer;color:#815924;margin:14px 0}section button:last-child{mar
 <?php endif?>
 <?php foreach($all as $item):?>
 <section class="entry"><small><?=esc($item['type'])?> · <?=esc($item['category']??'')?> · <?=$item['live']?'Published':'Private'?></small><h2><?=esc($item['title'])?></h2>
+<?php if($item['live']):?><a href="./#post-<?=esc($item['id'])?>">View on site ↗</a><?php endif?>
 <form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=esc($item['id'])?>">
 <details><summary>Edit text</summary>
 <label>Title<input name="title" value="<?=esc($item['title'])?>" maxlength="100"></label>
