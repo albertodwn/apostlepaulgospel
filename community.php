@@ -68,6 +68,28 @@ $security=guard($uid);
 if(!$me||$security['blocked']||(int)$security['version']!==(int)($_SESSION['memberVersion']??0)){
  $uid=0;$me=false;unset($_SESSION['memberId'],$_SESSION['memberVersion'],$_SESSION['memberExpiry'],$_SESSION['newCode']);
 }else $_SESSION['memberExpiry']=time()+86400;
+// Broadcast comments share the publication review queue, scoped to one scheduled video.
+function roomKey($event){return 'broadcast-'.$event['id'].'-'.$event['video'];}
+if(isset($_GET['broadcast'])){
+ header('Content-Type: application/json; charset=utf-8');
+ header('Cache-Control: private, no-store');
+ function roomError($status,$message){http_response_code($status);exit(json_encode(['error'=>$message]));}
+ if(!one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='calendar_items'"))roomError(404,'Broadcast unavailable.');
+ $event=one("SELECT * FROM calendar_items WHERE id=? AND visible=1 AND kind='Broadcast' AND video=?",(int)$_GET['broadcast'],(string)($_GET['video']??''));
+ if(!$event)roomError(404,'This broadcast has changed or is no longer public. Reload the schedule.');
+ $key=roomKey($event);$now=time();
+ $state=$now<$event['start']?'waiting':($now<$event['finish']?'open':'closed');
+ if($_SERVER['REQUEST_METHOD']==='POST'){
+  if(!$uid||(int)($_POST['account']??0)!==$uid||!hash_equals($csrf,(string)($_POST['csrf']??'')))roomError(403,'Sign in again and refresh this page.');
+  if($state!=='open')roomError(409,'Discussion is open only during the scheduled broadcast.');
+  $body=trim((string)($_POST['body']??''));
+  if($body===''||strlen($body)>2400||!preg_match('/^.{1,600}$/usD',$body))roomError(400,'Write a message of up to 600 characters.');
+  $saved=queryDb('INSERT INTO notes(uid,post,parent,body,stamp) SELECT ?,?,0,?,? WHERE (SELECT count(*) FROM notes WHERE uid=? AND stamp>?)<20',$uid,$key,$body,$now,$uid,$now-3600);
+  if(!$saved->rowCount())roomError(429,'You’ve reached the hourly comment limit. Please try again later.');
+ }
+ $messages=queryDb('SELECT n.id,n.body,n.stamp,m.handle FROM notes n JOIN members m ON m.id=n.uid WHERE n.post=? AND n.status=1 ORDER BY n.stamp DESC,n.id DESC LIMIT 50',$key)->fetchAll(PDO::FETCH_ASSOC);
+ exit(json_encode(['state'=>$state,'account'=>$uid,'csrf'=>$uid?$csrf:null,'messages'=>$messages]));
+}
 if(isset($_GET['study'])){
  header('Content-Type: application/json');
  function studyError($status){http_response_code($status);exit('{}');}
@@ -95,6 +117,11 @@ if(!isset($_GET['social']))foreach(glob("$dir/*.json") as $file){
  if(basename($file)==="kjv-v1.json")continue;
  $row=json_decode(file_get_contents($file),true);
  if(!empty($row['live'])&&$row['date']<=time())$posts[$row['id']]=$row;
+}
+if($mod&&one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='calendar_items'")){
+ foreach(queryDb("SELECT id,title,video FROM calendar_items WHERE visible=1 AND kind='Broadcast'") as $event){
+  $rooms[roomKey($event)]=['title'=>'Broadcast · '.$event['title']];
+ }
 }
 uasort($posts,fn($a,$b)=>$b['date']<=>$a['date']);
 $id=(string)($_GET['post']??'');
@@ -326,7 +353,7 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
  if($mod&&in_array($action,['approve','hide'],true)){
   $nid=(int)($_POST['note']??0);
   $note=one('SELECT * FROM notes WHERE id=?',$nid);
-  if(!$note||!isset($posts[$note['post']]))back('Post unavailable.');
+  if(!$note||(!isset($posts[$note['post']])&&!isset($rooms[$note['post']])))back('Post unavailable.');
   if($action==='approve'){
    if($note['parent']&&!one('SELECT id FROM notes WHERE id=? AND status=1',$note['parent']))back('The original comment is hidden.');
    queryDb('UPDATE notes SET status=1,stamp=? WHERE id=? AND status=0',time(),$nid);
@@ -543,10 +570,10 @@ foreach(array_slice($results,0,20) as $member):?>
 <form method="post"><?=$hidden?><label>Administrator password<input type="password" name="current" autocomplete="current-password" required></label><button name="action" value="backup">Download SQLite backup</button></form></details></section>
 <?php endif?><h2 id="comments">Comment moderation</h2>
 
-<p>Approve comments before they appear publicly. Hiding a comment also hides its replies.</p>
+<p>Refresh to see new broadcast messages. Approve comments before they appear publicly. Hiding a comment also hides its replies.</p>
 <?php $n=0;foreach(queryDb('SELECT notes.*,members.handle FROM notes JOIN members ON uid=members.id WHERE status>=0 ORDER BY status,notes.id DESC') as $note):
-if(!isset($posts[$note['post']]))continue;$n++;?>
-<section><small><?=$note['status']?'Published':'Awaiting review'?> · <?=h($posts[$note['post']]['title'])?></small>
+$subject=$posts[$note['post']]??$rooms[$note['post']]??null;if(!$subject)continue;$n++;?>
+<section><small><?=$note['status']?'Published':'Awaiting review'?> · <?=h($subject['title'])?></small>
 <b>@<?=h($note['handle'])?></b><?=$note['parent']?' · Reply':''?><p><?=h($note['body'])?></p>
 <form method="post"><?=$hidden?><input type="hidden" name="note" value="<?=$note['id']?>">
 <?php if(!$note['status']):?><button name="action" value="approve">Approve</button><?php endif?>
