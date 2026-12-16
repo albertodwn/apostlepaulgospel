@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Artist &amp; ministry · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}body{--ink:#152340;--bg:#faf7ef;--card:white;--gold:#795020;--line:#ded6c7;background:var(--bg);color:var(--ink);max-width:1100px;margin:auto;padding:0 5% 70px;font:16px/1.6 system-ui;overflow-wrap:anywhere}
+body.dark{--ink:#fff9ed;--bg:#0b1527;--card:#182643;--gold:#efca87;--line:#374461;color-scheme:dark}
+a{color:var(--gold);text-underline-offset:4px}
+nav,.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+nav{justify-content:space-between;padding:22px 0}nav a{font:bold 19px Georgia;text-decoration:none}
+button,.pill{font:600 14px system-ui;background:var(--card);color:var(--ink);padding:12px 17px;border-radius:28px;border:1px solid var(--line);cursor:pointer;text-decoration:none}
+header{isolation:isolate;position:relative;overflow:hidden;background:radial-gradient(circle at 85% 0,#735f55,#253352 35%,#101e38 78%);color:#fff9ed;padding:clamp(24px,5vw,58px);border-radius:24px;display:flex;align-items:center;gap:32px}
+header:after{content:"";position:absolute;right:-15%;top:-65%;width:60%;aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 1px #f9d29066,0 0 0 34px #ffdda009,0 0 0 35px #ffdda035,0 0 0 60px #ffdda009,0 0 0 61px #ffdda024;z-index:-1}
+#portrait{width:clamp(98px,17vw,180px);aspect-ratio:1;border-radius:50%;object-fit:cover;outline:1px solid #f5ce86;outline-offset:5px}
+small{color:#f6d591;letter-spacing:.15em;font-weight:600}
+h1,h2{font:normal clamp(34px,5vw,56px)/1.1 Georgia;margin:10px 0 16px}
+h2{font-size:30px}header .pill{background:#efca89;color:#112340;border:none}header a:not(.pill){color:#fff9ed}
+p{white-space:pre-line;margin:10px 0 20px;max-width:70ch}
+section{margin:32px 0}#banner{width:100%;max-height:380px;object-fit:contain;border-radius:20px;margin-top:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px}
+article{padding:22px;background:var(--card);border:1px solid var(--line);border-radius:18px;min-width:0}
+.item{border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:14px 0}
+.item img{width:58px;height:58px;object-fit:cover;border-radius:8px}
+figure{margin:0}figure button{display:block;width:100%;padding:0;overflow:hidden;border-radius:18px}
+figure img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}figcaption{padding:8px}
+dialog{background:var(--card);color:var(--ink);border:none;border-radius:18px;max-width:92vw}dialog::backdrop{background:#060d1acc}dialog img{display:block;max-height:70vh;max-width:100%;margin-top:10px}
+@media(max-width:600px){header{display:block}#portrait{display:block;margin:6px 0 24px}nav a{font-size:17px}}
+</style></head><body>
+<nav><a href="./">← Apostle Paul Gospel</a><button id="share">Share profile</button></nav>
+<div id="notice" role="status"></div>
+<header><img id="portrait" alt="" src="icon.php?size=192">
+<div><small>ARTIST &amp; MINISTRY</small><h1>Apostle Paul Gospel</h1>
+<p id="intro">Explore gospel music, scripture and teachings from the ministry.</p>
+<div class="row"><a class="pill" href="radio.html">▶ Gospel Radio</a><a href="ministry.php">Events &amp; live ↗</a></div></div></header>
+<img hidden id="banner" alt="">
+<section hidden id="about"><h2>Biography</h2><p></p></section>
+<section hidden id="gallery"><h2>Photographs</h2><div class="grid"></div></section>
+<section class="grid">
+<article><h2>Music releases</h2><div id="music">Loading releases…</div><a href="./#music">Music library ↗</a></article>
+<article><h2>Sermons</h2><div id="sermons">Loading sermons…</div><a href="series.html">Sermon series ↗</a></article>
+</section>
+<section><h2>Connect</h2><p id="location" hidden></p><div class="row" id="links"><a class="pill" href="community.php?social=wall">Prayer wall</a><a class="pill" href="community.php">Community</a></div></section>
+<dialog><form method="dialog"><button>Close</button></form><img alt=""><div></div></dialog>
+<script>
+const $=s=>document.querySelector(s);
+try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
+function add(parent,tag,text=''){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+async function read(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error();return r.json()}
+function contact(text,url,external=false){
+ const link=add($('#links'),'a',text);link.href=url;link.className='pill';
+ if(external){link.target='_blank';link.rel='noopener noreferrer'}
+}
+read('panel.php?identity=public').then(p=>{
+ if(p.artist){$('h1').textContent=p.artist;document.title=p.artist+' · Apostle Paul Gospel'}
+ if(p.intro)$('#intro').textContent=p.intro;
+ if(p.logo||p.portrait){
+  const image=$('#portrait');image.onerror=()=>{image.onerror=null;image.src='icon.php?size=192'};
+  image.src='panel.php?identity='+(p.portrait?'portrait':'logo')
+ }
+ if(p.banner){
+  const image=$('#banner');image.alt=p.bannerAlt||'';image.onload=()=>image.hidden=false;image.src='panel.php?identity=banner'
+ }
+ if(p.bio){$('#about').hidden=false;$('#about p').textContent=p.bio}
+ for(const key of ['photo1','photo2','photo3']){
+  if(!p[key])continue;
+  const caption=p[key+'Alt']||'',fig=add($('#gallery .grid'),'figure'),btn=add(fig,'button'),image=add(btn,'img');
+  image.alt=caption||'Ministry photograph '+key.slice(-1);
+  image.onload=()=>$('#gallery').hidden=false;image.onerror=()=>fig.remove();
+  image.src='panel.php?identity='+key;
+  if(caption)add(fig,'figcaption',caption);
+  btn.onclick=()=>{const large=$('dialog img');large.src=image.src;large.alt=image.alt;$('dialog div').textContent=caption;$('dialog').showModal()}
+ }
+ if(p.location){$('#location').hidden=false;$('#location').textContent=p.location}
+ if(p.email)contact(p.email,'mailto:'+p.email);
+ if(p.phone)contact(p.phone,'tel:'+p.phone.replace(/[^+0-9]/g,''));
+ for(const [key,name] of Object.entries({youtubeChannel:'YouTube',instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',whatsapp:'WhatsApp',xLink:'X'})){
+  if(p[key]?.startsWith('https://'))contact(name+' ↗',p[key],true)
+ }
+}).catch(()=>$('#notice').textContent='Profile details could not load. Please refresh.')
+function list(selector,items,empty){
+ const box=$(selector);box.replaceChildren();
+ if(!items.length)add(box,'p',empty);
+ for(const item of items.slice(0,4)){
+  const row=add(box,'div');row.className='item';
+  if(item.cover){const img=add(row,'img');img.alt='';img.onerror=()=>img.remove();img.src='panel.php?cover='+encodeURIComponent(item.id)}
+  const link=add(row,'a',item.series?item.series.name+' · '+item.series.number+' — '+item.title:item.title);
+  link.href=(item.series?'series.html#episode-':'./#post-')+encodeURIComponent(item.id)
+ }
+}
+Promise.all([read('panel.php?feed=1'),read('community.php?series=1').catch(()=>null)]).then(([posts,data])=>{
+ const spoken=new Set(data?.episodes?.map(e=>e.audio).filter(Boolean));
+ const sermon=t=>t.series||/\bsermons?\b/i.test(t.category||'');
+ list('#music',posts.filter(t=>t.type==='Music'&&!spoken.has(t.id)&&!sermon(t)),'New music will appear here when published.');
+ list('#sermons',posts.filter(t=>['Teachings','Videos','Music'].includes(t.type)&&sermon(t)&&!spoken.has(t.id)),'Published sermon episodes will appear here.')
+}).catch(()=>{$('#music').textContent=$('#sermons').textContent='Unable to load publications.'});
+$('#share').onclick=async()=>{
+ const url=location.origin+location.pathname;
+ try{if(navigator.share)await navigator.share({title:document.title,url});else{await navigator.clipboard.writeText(url);$('#notice').textContent='Profile link copied.'}}
+ catch(e){if(e.name!=='AbortError')$('#notice').textContent=url}
+}
+</script></body></html>
