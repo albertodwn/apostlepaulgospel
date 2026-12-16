@@ -91,6 +91,20 @@ function show(data){
  if(!study.querySelector('details'))add(study,'p','Save a Scripture reading or tap a Bible verse to bookmark it.');
  link(study,'Bible reader','bible.html');
  if(member)link(study,'Open account notebook','bible.html?study=account');
+ const sermons=card('sermons','Sermon series',source);
+ const finished=new Set(member?data.completed:get('apgEpisodes',[]));
+ const groups=new Map();
+ for(const ep of data?.episodes||[]){
+  if(!groups.has(ep.name))groups.set(ep.name,[]);
+  groups.get(ep.name).push(ep);
+ }
+ for(const [title,list] of groups){
+  const next=list.find(ep=>!finished.has(ep.id)),count=list.filter(ep=>finished.has(ep.id)).length;
+  add(sermons,'h3',title);
+  add(sermons,'div',count+' / '+list.length+' episodes','progress');
+  link(sermons,next?'Episode '+next.number+' · '+next.title:'Complete · Review series','series.html#episode-'+(next||list[0]).id);
+ }
+ link(sermons,'Browse sermon series ↗','series.html');
  const books=card('books','Book bookmarks','This device');
  const catalog=data?.catalog||{};
  for(const [id,[type,title]] of Object.entries(catalog)){
