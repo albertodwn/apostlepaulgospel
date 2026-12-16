@@ -139,6 +139,9 @@ header{border-bottom:1px solid var(--line);margin-bottom:18px}
 .pick h3{font-size:19px}.pick h2{margin-bottom:10px}.pick small{font-size:10px}
 .welcome{margin:16px 0;gap:4px}.welcome a{border:0;padding:0;min-height:36px}
 }
+.ministryBanner{display:block;width:100%;max-height:440px;object-fit:contain;border-radius:20px;margin-bottom:18px;background:#112340}
+.brand img{object-fit:cover}.welcome>div{min-width:0;overflow-wrap:anywhere}.welcome p,#ministry p{white-space:pre-line;overflow-wrap:anywhere;margin:6px 0}
+#ministry{border-top:1px solid var(--line);padding-top:16px;scroll-margin-top:20px}#ministry a{max-width:100%;overflow-wrap:anywhere}
 </style>
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
 <main><div id="searchBox"><a href="community.php">Community</a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
@@ -296,6 +299,43 @@ document.querySelector('#calendarForm').onsubmit=ev=>{
  const link=document.createElement('a');link.href=url;link.download='APG-daily-scripture.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
 };
 
+let ministry={};
+function personalise(){
+ const intro=document.querySelector('.welcome>div'),hero=document.querySelector('.hero');
+ if(!intro||!hero)return;
+ if(ministry.headline)intro.querySelector('h1').textContent=ministry.headline;
+ if(ministry.intro)element(intro,'p',ministry.intro);
+ if(ministry.banner){
+  const banner=document.createElement('img');banner.className='ministryBanner';
+  banner.alt=ministry.bannerAlt||'';banner.onerror=()=>banner.remove();
+  banner.src='panel.php?identity=banner';hero.before(banner);
+ }
+}
+function about(){
+ const box=document.createElement('section');box.id='ministry';
+ if(ministry.logo){
+  const logo=document.querySelector('.brand img');logo.onerror=()=>{logo.onerror=null;logo.src='icon.php?size=192'};
+  logo.src='panel.php?identity=logo';
+ }
+ if(ministry.bio){element(box,'h2','About the ministry');element(box,'p',ministry.bio)}
+ if(ministry.location){element(box,'h3','Meet with us');element(box,'p',ministry.location)}
+ const links=document.createElement('div');links.className='row';
+ if(ministry.email)element(links,'a',ministry.email).href='mailto:'+ministry.email;
+ if(ministry.phone)element(links,'a',ministry.phone).href='tel:'+ministry.phone.replace(/[^+0-9]/g,'');
+ for(const [key,title] of Object.entries({youtubeChannel:'YouTube',facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',xLink:'X',whatsapp:'WhatsApp'})){
+  if(!ministry[key]?.startsWith('https://'))continue;
+  const a=element(links,'a',title+' ↗');a.href=ministry[key];a.rel='noopener noreferrer';a.target='_blank';
+ }
+ if(links.children.length){element(box,'h3','Connect with us');box.append(links)}
+ if(box.children.length){
+  document.querySelector('footer').before(box);
+  element(document.querySelector('#minLinks'),'a','About & contact').href='#ministry';
+  if(location.hash==='#ministry')box.scrollIntoView();
+ }
+}
+fetch('panel.php?identity=public',{cache:'no-store'}).then(r=>r.json()).then(data=>{
+ if(data&&typeof data==='object'){ministry=data;personalise();about()}
+}).catch(()=>{});
 function welcome(){
  const box=document.createElement('div');box.className='welcome';
  const intro=element(box,'div');
@@ -306,7 +346,7 @@ function welcome(){
  if(/^[A-Za-z0-9_]{1,25}-\d{1,3}$/.test(chapter)){
   element(box,'a','Continue '+chapter.replaceAll('_',' ').replace('-',' ')+' ↗').href='bible.html#'+chapter;
  }else element(box,'a','Start a reading plan ↗').href='journey.html#plans';
- view.prepend(box);
+ view.prepend(box);personalise();
 }
 function discover(){
  const home=document.querySelector('#discover');
@@ -424,7 +464,7 @@ function route(){
  return Math.max(0,pages.findIndex(name=>name.toLowerCase()===location.hash.slice(1)));
 }
 page=route();
-window.addEventListener('hashchange',()=>{if(location.hash==='#reminders'){reminder.open=true;reminder.scrollIntoView();return}page=route();playing=false;clearSearch();render()});
+window.addEventListener('hashchange',()=>{if(location.hash==='#ministry'){document.querySelector('#ministry')?.scrollIntoView();return}if(location.hash==='#reminders'){reminder.open=true;reminder.scrollIntoView();return}page=route();playing=false;clearSearch();render()});
 function showPosts(){
  discover();
  const list=posts.filter(post=>post.type===pages[page]);
