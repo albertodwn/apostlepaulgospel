@@ -104,6 +104,57 @@ function back($msg=''){global $self;$_SESSION['notice']=$msg;header('Location: '
 function linkPost($key){return './#post-'.$key;}
 define('APG_COMMUNITY',true);
 require __DIR__.'/social.php';
+if(isset($_GET['centre'])){
+ header('Content-Type: application/json; charset=utf-8');
+ if(!$uid&&$_SERVER['REQUEST_METHOD']==='POST'){http_response_code(401);exit('{}');}
+ $now=time();$updates=[];$community=[];$messages=0;$lastReply=0;$lastNotice=0;
+ foreach($posts as $p){
+  if($p['date']<$now-30*86400)break;
+  $updates[]=['key'=>'p-'.$p['id'].'-'.$p['date'],'group'=>'Publications','kind'=>$p['type'],'title'=>$p['title'],'stamp'=>$p['date'],'link'=>'./#post-'.$p['id']];
+ }
+ if(one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='calendar_items'")){
+  foreach(queryDb("SELECT id,kind,start,finish,title,changed FROM calendar_items WHERE visible=1 AND finish>? AND (kind<>'Announcement' OR start<=?)",$now,$now) as $event){
+   $start=(int)$event['start'];$kind=$event['kind'];$stamp=(int)$event['changed'];$eid=(int)$event['id'];$phase='listed';
+   if($kind==='Announcement')$stamp=max($stamp,$start);
+   elseif($now>=$start){$phase='now';$stamp=max($stamp,$start);$kind.=' · Scheduled now';}
+   elseif($start-$now<=900){$phase='soon';$stamp=max($stamp,$start-900);$kind.=' · Starting soon';}
+   $updates[]=['key'=>"e-$eid-".$event['changed']."-$phase",'group'=>'Schedule','kind'=>$kind,'title'=>$event['title'],'stamp'=>$stamp,'start'=>$start,'link'=>'ministry.php#event-'.$eid,'calendar'=>$event['kind']!=='Announcement'&&$start>$now?$eid:null];
+  }
+ }
+ if($uid){
+  $db->exec('CREATE TABLE IF NOT EXISTS update_reads(uid INTEGER,notice TEXT,stamp INTEGER,PRIMARY KEY(uid,notice))');
+  if($_SERVER['REQUEST_METHOD']==='POST'){
+   if(!hash_equals($csrf,$_POST['csrf']??'')||(int)($_POST['account']??0)!==$uid){http_response_code(403);exit('{}');}
+   $db->beginTransaction();
+   $keys=array_flip(array_column($updates,'key'));
+   foreach(explode(',',(string)($_POST['keys']??'')) as $k)if(isset($keys[$k]))queryDb('INSERT OR REPLACE INTO update_reads VALUES(?,?,?)',$uid,$k,$now);
+   if(isset($_POST['notice']))queryDb('UPDATE notices SET opened=1 WHERE uid=? AND id<=?',$uid,(int)$_POST['notice']);
+   if(isset($_POST['reply']))queryDb('UPDATE members SET seen=max(seen,?) WHERE id=?',min($now,(int)$_POST['reply']),$uid);
+   $db->commit();
+   $me=one('SELECT seen FROM members WHERE id=?',$uid);
+  }
+  $seen=queryDb('SELECT notice FROM update_reads WHERE uid=?',$uid)->fetchAll(PDO::FETCH_COLUMN);
+  $seen=array_fill_keys($seen,true);
+  foreach($updates as &$u)$u['read']=isset($seen[$u['key']]);unset($u);
+  $lastNotice=(int)one('SELECT max(id) AS latest FROM notices WHERE uid=?',$uid)['latest'];
+  foreach(queryDb('SELECT id,body,stamp,opened FROM notices WHERE uid=? AND id<=? ORDER BY opened ASC,id DESC LIMIT 50',$uid,$lastNotice) as $n){
+   $lastNotice=max($lastNotice,(int)$n['id']);
+   $community[]=['group'=>'Community','kind'=>'Community alert','title'=>$n['body'],'stamp'=>$n['stamp'],'read'=>(bool)$n['opened'],'link'=>'community.php?social=alerts'];
+  }
+  foreach(queryDb('SELECT a.post,a.stamp FROM notes a JOIN notes b ON a.parent=b.id WHERE b.uid=? AND a.uid<>? AND a.status=1 AND b.status=1 AND a.stamp>?',$uid,$uid,$me['seen']) as $n){
+   if(!isset($posts[$n['post']]))continue;
+   $lastReply=max($lastReply,(int)$n['stamp']);
+   $community[]=['group'=>'Community','kind'=>'New reply','title'=>$posts[$n['post']]['title'],'stamp'=>$n['stamp'],'read'=>false,'link'=>'community.php?post='.$n['post']];
+  }
+  $messages=(int)one('SELECT count(*) AS n FROM letters l JOIN follows a ON a.src=l.src AND a.dst=l.dst JOIN follows b ON b.src=l.dst AND b.dst=l.src WHERE l.dst=? AND l.opened=0',$uid)['n'];
+ }
+ $extra=$uid?max(0,(int)one('SELECT count(*) AS n FROM notices WHERE uid=? AND opened=0 AND id<=?',$uid,$lastNotice)['n']-50):0;
+ $items=array_merge($updates,$community);
+ if(isset($_GET['badge']))exit(json_encode(['account'=>$uid,'messages'=>$messages,'extra'=>$extra,'items'=>array_map(fn($v)=>['key'=>$v['key']??null,'read'=>$v['read']??false],$items)]));
+ usort($items,fn($a,$b)=>$b['stamp']<=>$a['stamp']);
+ exit(json_encode(['items'=>$items,'extra'=>$extra,'messages'=>$messages,'account'=>$uid,'csrf'=>$uid?$csrf:null,'notice'=>$lastNotice,'reply'=>$lastReply]));
+}
+
 $avatars=['☀','✦','♫','✝','♥','☾','❀','♬'];
 if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($csrf,$_POST['csrf']??'')){http_response_code(403);exit('Refresh the page to continue.');}
@@ -308,7 +359,7 @@ input[type=checkbox]{display:inline;width:18px;height:18px;vertical-align:middle
 #sync:empty{display:none}.socialNav{position:sticky;top:0;background:#faf7ef;padding:8px 0;z-index:2}
 @media(max-width:520px){.socialNav{position:fixed;bottom:0;top:auto;left:0;right:0;gap:4px;padding:7px 5px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #ded6ca}.socialNav a{font-size:12px;padding:12px 4px}body{padding-bottom:calc(134px + env(safe-area-inset-bottom))}}
 </style>
-<nav><a href="./">← Apostle Paul Gospel</a><a href="bible.html">Bible reader</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
+<nav><a href="./">← Apostle Paul Gospel</a><a href="bible.html">Bible reader</a><a href="notifications.html">Notifications</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
 <header><small>APOSTLE PAUL GOSPEL</small><h1><?=$mod?'Community dashboard':($post?h($post['title']):'Community')?></h1>
 <?php if($post):?><a href="<?=linkPost($id)?>">Open <?=h($post['type'])?> ↗</a><?php elseif(!$mod):?><?=$me?'@'.h($me['handle']):'Save favourites and join the conversation.'?><?php endif?></header>
 <?php if(!empty($_SESSION['notice'])){echo '<aside role="status">'.h($_SESSION['notice']).'</aside>';unset($_SESSION['notice']);}?>
