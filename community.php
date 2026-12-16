@@ -91,7 +91,7 @@ $posts=[];
 if(!isset($_GET['social']))foreach(glob("$dir/*.json") as $file){
  if(basename($file)==="kjv-v1.json")continue;
  $row=json_decode(file_get_contents($file),true);
- if(!empty($row['live']))$posts[$row['id']]=$row;
+ if(!empty($row['live'])&&$row['date']<=time())$posts[$row['id']]=$row;
 }
 uasort($posts,fn($a,$b)=>$b['date']<=>$a['date']);
 $id=(string)($_GET['post']??'');
