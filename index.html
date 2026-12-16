@@ -1,5 +1,9 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#112340">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/icon.php?size=180">
+<link rel="icon" href="/icon.php?size=192" type="image/png">
 <title>Apostle Paul Gospel</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);--paper:#faf7ef;--ink:#112340;--line:#93856652;--accent:#86591c;font:16px/1.6 system-ui}
@@ -57,7 +61,10 @@ body:has(#dock:not([hidden])){padding-bottom:132px}
 <header><strong><span aria-hidden="true" style="display:inline-block;width:15px;height:20px;background:linear-gradient(currentColor,currentColor) center/3px 100% no-repeat,linear-gradient(currentColor,currentColor) 0 30%/100% 3px no-repeat"></span>Apostle Paul Gospel</strong><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
 <main><div id="searchBox"><a href="community.php">Community</a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
 <div id="dock" hidden><b></b><div><audio controls preload="none"></audio><button aria-label="Close audio" id="stopAudio">×</button></div></div>
-<div id="view"></div><footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
+<div id="view"></div><footer><details style="margin-bottom:18px"><summary style="cursor:pointer;font-size:16px">Install Apostle Paul Gospel</summary>
+<p>On iPhone, open this page in Safari, tap Share and choose Add to Home Screen. If offered, turn on Open as Web App.</p>
+<p>On Android, open the browser menu and choose Install app or Add to Home screen. An internet connection is required.</p>
+<button id="install" hidden>Install app</button></details><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
 <template id="land">
 <svg viewBox="0 0 520 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs><radialGradient id="sky" cx=".7" cy=".58" r=".62"><stop stop-color="#ebad66"/><stop offset=".54" stop-color="#405170"/><stop offset="1" stop-color="#112340"/></radialGradient><linearGradient id="fade"><stop stop-color="#112340"/><stop offset=".52" stop-color="#112340" stop-opacity="0"/></linearGradient></defs>
@@ -71,6 +78,12 @@ body:has(#dock:not([hidden])){padding-bottom:132px}
 <path stroke="#13223a" stroke-width="9" d="M356 194V286M324 226H388"/>
 <rect width="520" height="450" fill="url(#fade)"/></svg></template>
 <script>
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+const installBtn=document.querySelector('#install');
+window.addEventListener('beforeinstallprompt',e=>{
+ e.preventDefault();installBtn.hidden=false;
+ installBtn.onclick=async()=>{installBtn.hidden=true;await e.prompt()};
+});
 const readings=[
 ['Faith','2 Corinthians 5:7','(For we walk by faith, not by sight:)','A step before certainty','Paul describes walking, an ordinary act repeated day after day. What small act of trust can you take before you know how things will turn out?'],
 ['Hope','Romans 12:12','Rejoicing in hope; patient in tribulation; continuing instant in prayer;','A rhythm for waiting','Paul gives us three things to practise while we wait. Name one reason for joy, one place you need patience and one person to remember in prayer.'],
