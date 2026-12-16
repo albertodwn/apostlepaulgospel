@@ -5,7 +5,7 @@ header('Cache-Control: private, no-store');
 header('X-Content-Type-Options: nosniff');
 $nonce=bin2hex(random_bytes(16));
 header("Content-Security-Policy: script-src 'nonce-$nonce'; media-src 'self'; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-header('Referrer-Policy: same-origin');
+header('Referrer-Policy: no-referrer');
 umask(0077);
 $dir=dirname(__DIR__).'/.apg-content';
 ini_set('session.use_strict_mode','1');
@@ -19,6 +19,37 @@ function fail($msg){http_response_code(503);exit($msg);}
 try {
  $db=new PDO('sqlite:'.$dir.'/community.sqlite',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
  $db->exec("PRAGMA busy_timeout=4000;
+ ");
+ $backupDir="$dir/backups";
+ if(!is_dir($backupDir))@mkdir($backupDir,0700);
+ function snapshot($path){
+    global $db;
+    $part=$path.'.'.bin2hex(random_bytes(8));
+    try{
+      $db->exec('VACUUM INTO '.$db->quote($part));
+      $copy=new PDO('sqlite:'.$part);
+      if($copy->query('PRAGMA quick_check')->fetchColumn()!=='ok')return false;
+      unset($copy);
+      return rename($part,$path);
+    }catch(Throwable $e){return false;}
+    finally{if(is_file($part))@unlink($part);}
+ }
+ $today="$backupDir/community-".gmdate('Y-m-d').".sqlite";
+ if(!file_exists($today)&&$db->query("SELECT count(*) FROM sqlite_master WHERE name='members'")->fetchColumn()){
+    $lock=@fopen("$backupDir/snapshot.lock","c");
+    if($lock&&flock($lock,LOCK_EX|LOCK_NB)){
+      if(!is_file($today)&&snapshot($today)){
+        $copies=glob("$backupDir/community-????-??-??.sqlite")?:[];
+        rsort($copies);
+        foreach(array_slice($copies,7) as $stale)@unlink($stale);
+      }
+      flock($lock,LOCK_UN);
+    }
+    if($lock)fclose($lock);
+ }
+ $db->exec("
+ CREATE TABLE IF NOT EXISTS safeguards(uid INTEGER PRIMARY KEY, version INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0, recovery TEXT, email TEXT UNIQUE);
+ CREATE TABLE IF NOT EXISTS codes(uid INTEGER,purpose TEXT,digest TEXT,address TEXT,expires INTEGER,PRIMARY KEY(uid,purpose));
  CREATE TABLE IF NOT EXISTS members(id INTEGER PRIMARY KEY,handle TEXT UNIQUE,hash TEXT,avatar TEXT DEFAULT '☀',seen INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS marks(uid INTEGER,post TEXT,kind TEXT,created INTEGER,PRIMARY KEY(uid,post,kind));
  CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,uid INTEGER,post TEXT,parent INTEGER,body TEXT,status INTEGER DEFAULT 0,stamp INTEGER);
@@ -29,7 +60,11 @@ function queryDb($sql,...$args){global $db;$q=$db->prepare($sql);$q->execute($ar
 function one($sql,...$args){return queryDb($sql,...$args)->fetch();}
 $uid=($_SESSION['memberExpiry']??0)>time()?(int)($_SESSION['memberId']??0):0;
 $me=one('SELECT id,handle,avatar,seen FROM members WHERE id=?',$uid);
-if(!$me)$uid=0;else $_SESSION['memberExpiry']=time()+86400;
+function guard($id){return one('SELECT * FROM safeguards WHERE uid=?',$id)?:['version'=>0,'blocked'=>0,'email'=>null,'recovery'=>null];}
+$security=guard($uid);
+if(!$me||$security['blocked']||(int)$security['version']!==(int)($_SESSION['memberVersion']??0)){
+ $uid=0;$me=false;unset($_SESSION['memberId'],$_SESSION['memberVersion'],$_SESSION['memberExpiry'],$_SESSION['newCode']);
+}else $_SESSION['memberExpiry']=time()+86400;
 $posts=[];
 foreach(glob("$dir/*.json") as $file){
  $row=json_decode(file_get_contents($file),true);
@@ -45,6 +80,105 @@ $avatars=['☀','✦','♫','✝','♥','☾','❀','♬'];
 if($_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($csrf,$_POST['csrf']??'')){http_response_code(403);exit('Refresh the page to continue.');}
  $action=$_POST['action']??'';
+ function newRecovery($id){
+  $raw=bin2hex(random_bytes(16));
+  queryDb('INSERT INTO safeguards(uid,recovery) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET recovery=excluded.recovery',$id,hash('sha256',$raw));
+  $_SESSION['newCode']=$raw;
+ }
+ function limitAction($tag,$max){
+  queryDb('DELETE FROM attempts WHERE stamp<?',time()-600);
+  $key=hash('sha256',$tag);
+  if(one('SELECT count(*) AS n FROM attempts WHERE tag=?',$key)['n']>=$max)back('Please wait ten minutes before trying again.');
+  queryDb('INSERT INTO attempts VALUES(?,?)',$key,time());
+ }
+ function sendCode($id,$purpose,$address){
+  $address=strtolower($address);
+  $result='If this account has a verified email, check it for a reset code. You can also use your saved recovery code.';
+  if(!filter_var($address,FILTER_VALIDATE_EMAIL)||strlen($address)>254||preg_match('/[\r\n]/',$address))back($purpose==='verify'?'Enter a valid email address in account settings.':$result);
+  limitAction('destination:'.$address,3);
+  $raw=bin2hex(random_bytes(8));
+  $label=$purpose==='verify'?'verify your email':'reset your password';
+  $body="Use this code to $label on Apostle Paul Gospel within 15 minutes.\n\n$raw\n\nIf you did not request this, ignore this message. Never share this code.";
+  queryDb('INSERT OR REPLACE INTO codes VALUES(?,?,?,?,?)',$id,$purpose,hash('sha256',$raw),$address,time()+900);
+  $ok=function_exists('mail')&&@mail($address,'Apostle Paul Gospel account code',$body,'From: Apostle Paul Gospel <noreply@apostlepaulgospel.online>');
+  if(!$ok)queryDb('DELETE FROM codes WHERE uid=? AND purpose=?',$id,$purpose);
+  if($purpose==='verify')back($ok?'Check your inbox and enter the verification code below.':'Email delivery is unavailable. Keep your private recovery code.');
+  back($result);
+ }
+ function validPassword($pw){
+  return is_string($pw)&&strlen($pw)>=12&&strlen($pw)<=72&&!str_contains($pw,chr(0));
+ }
+ $ip=$_SERVER['REMOTE_ADDR']??'local';
+ if($mod&&in_array($action,['suspend','restore'],true)){
+   $target=(int)($_POST['member']??0);
+   if(!one('SELECT id FROM members WHERE id=?',$target))back('Member unavailable.');
+   $db->beginTransaction();
+   queryDb('INSERT INTO safeguards(uid,blocked,version) VALUES(?,?,1) ON CONFLICT(uid) DO UPDATE SET blocked=excluded.blocked,version=version+1',$target,(int)($action==='suspend'));
+   queryDb('DELETE FROM codes WHERE uid=?',$target);
+   $db->commit();
+   back($action==='suspend'?'Member suspended. Existing sign-ins have ended.':'Member restored. They can sign in again.');
+ }
+ if($mod&&$action==='backup'){
+   limitAction('export:'.$ip,6);
+   if(!password_verify($_POST['current']??'',file_get_contents("$dir/admin.hash")))back('Check your administrator password.');
+   $path=$backupDir.'/export-'.bin2hex(random_bytes(12)).'.sqlite';
+   if(!snapshot($path))back('Backup unavailable. Check storage and SQLite support.');
+   header('Content-Type: application/octet-stream');
+   header('Content-Disposition: attachment; filename="APG-community-'.gmdate('Ymd-His').'.sqlite"');
+   header('Content-Length: '.filesize($path));
+   register_shutdown_function(static function()use($path){@unlink($path);});
+   readfile($path);exit;
+ }
+ if(!$uid&&in_array($action,['forgot','reset'],true)){
+   $self='community.php#recovery';
+   limitAction('reset:'.$ip,10);
+   $member=one('SELECT id FROM members WHERE handle=?',strtolower(trim($_POST['handle']??'')));
+   $target=(int)($member['id']??0);$g=guard($target);
+   if($action==='forgot'){
+     sendCode($target,'reset',($target&&!$g['blocked'])?($g['email']??''):'');
+   }
+   $new=$_POST['new']??'';
+   if(!validPassword($new))back('Choose a password between 12 and 72 bytes.');
+   $hash=hash('sha256',strtolower(trim($_POST['code']??'')));
+   $db->exec('BEGIN IMMEDIATE');
+   $g=guard($target);
+   $valid=($g['recovery']&&hash_equals($g['recovery'],$hash))||one("SELECT uid FROM codes WHERE uid=? AND purpose='reset' AND address=? AND digest=? AND expires>?", $target,$g['email'],$hash,time());
+   if(!$target||$g['blocked']||!$valid){$db->exec('ROLLBACK');back('Check your username and code, or request a fresh code.');}
+   queryDb('UPDATE members SET hash=? WHERE id=?',password_hash($new,PASSWORD_DEFAULT),$target);
+   queryDb('UPDATE safeguards SET recovery=NULL,version=version+1 WHERE uid=?',$target);
+   queryDb('DELETE FROM codes WHERE uid=?',$target);
+   $db->exec('COMMIT');
+   $self='community.php';
+   back('Password reset. Sign in and generate a new recovery code in account settings.');
+ }
+ if($uid&&in_array($action,['change','recover','email','confirm'],true)){
+   limitAction('settings:'.$uid,12);
+   $self='community.php';
+   if($action==='confirm'){
+    $digest=hash('sha256',strtolower(trim($_POST['code']??'')));
+    $db->exec('BEGIN IMMEDIATE');
+    $row=one("SELECT address FROM codes WHERE uid=? AND purpose='verify' AND digest=? AND expires>?",$uid,$digest,time());
+    if(!$row||one('SELECT uid FROM safeguards WHERE email=? AND uid<>?',$row['address'],$uid)){
+      $db->exec('ROLLBACK');back('Code expired, incorrect or email already in use.');
+    }
+    queryDb('INSERT INTO safeguards(uid,email) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET email=excluded.email',$uid,$row['address']);
+    queryDb('DELETE FROM codes WHERE uid=?',$uid);
+    $db->exec('COMMIT');back('Recovery email verified.');
+   }
+   if(!password_verify($_POST['current']??'',one('SELECT hash FROM members WHERE id=?',$uid)['hash']))back('Check your current password.');
+   if($action==='email')sendCode($uid,'verify',trim($_POST['email']??''));
+   if($action==='recover'){newRecovery($uid);back('New code generated. Any previous recovery code has expired.');}
+   if(!validPassword($_POST['new']??''))back('Choose a password between 12 and 72 bytes.');
+   $db->beginTransaction();
+   queryDb('UPDATE members SET hash=? WHERE id=?',password_hash($_POST['new'],PASSWORD_DEFAULT),$uid);
+   queryDb('INSERT INTO safeguards(uid,version) VALUES(?,1) ON CONFLICT(uid) DO UPDATE SET version=version+1',$uid);
+   queryDb('DELETE FROM codes WHERE uid=?',$uid);
+   newRecovery($uid);
+   $db->commit();
+   $_SESSION['memberVersion']=guard($uid)['version'];
+   session_regenerate_id(true);unset($_SESSION['communityToken']);back('Password updated. Save your new recovery code.');
+ }
+
  if($mod&&in_array($action,['approve','hide'],true)){
   $nid=(int)($_POST['note']??0);
   $note=one('SELECT * FROM notes WHERE id=?',$nid);
@@ -56,12 +190,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   back('Review saved.');
  }
  if($action==='logout'){
-  unset($_SESSION['memberId'],$_SESSION['memberExpiry'],$_SESSION['communityToken']);
+  unset($_SESSION['memberId'],$_SESSION['memberExpiry'],$_SESSION['communityToken'],$_SESSION['newCode'],$_SESSION['memberVersion']);
   session_regenerate_id(true);back('Signed out of Community.');
  }
  if(!$uid&&in_array($action,['register','login'],true)){
   $name=strtolower(trim($_POST['handle']??''));$pw=$_POST['password']??'';
-  if(!preg_match('/^[a-z][a-z0-9_]{2,23}$/D',$name)||strlen($pw)<12||strlen($pw)>72)back('Check your username and password length.');
+  if(!preg_match('/^[a-z][a-z0-9_]{2,23}$/D',$name)||!validPassword($pw))back('Check your username and password length.');
   $tag=hash('sha256',($_SERVER['REMOTE_ADDR']??'local').$action);
   queryDb('DELETE FROM attempts WHERE stamp<?',time()-600);
   if(one('SELECT count(*) AS n FROM attempts WHERE tag=?',$tag)['n']>=10)back('Please wait ten minutes before trying again.');
@@ -71,10 +205,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $new=queryDb('INSERT OR IGNORE INTO members(handle,hash) VALUES(?,?)',$name,password_hash($pw,PASSWORD_DEFAULT));
    if(!$new->rowCount())back('Choose another username.');
   }
-  $user=one('SELECT * FROM members WHERE handle=?',$name);
-  if(!$user||!password_verify($pw,$user['hash']))back('Check your sign-in details.');
+  $user=one('SELECT m.*,coalesce(s.version,0) AS epoch,coalesce(s.blocked,0) AS blocked FROM members m LEFT JOIN safeguards s ON s.uid=m.id WHERE handle=?',$name);
+  if(!$user||!password_verify($pw,$user['hash'])||$user['blocked'])back('Check your sign-in details.');
   session_regenerate_id(true);unset($_SESSION['communityToken']);
-  $_SESSION['memberId']=$user['id'];$_SESSION['memberExpiry']=time()+86400;back('Welcome, @'.$name);
+  $_SESSION['memberVersion']=$user['epoch'];
+  $_SESSION['memberId']=$user['id'];$_SESSION['memberExpiry']=time()+86400;if($action==='register'){
+   newRecovery($user['id']);
+   if(trim($_POST['email']??'')!==''){
+     $self='community.php';
+     sendCode($user['id'],'verify',trim($_POST['email']));
+   }
+  }
+  back('Welcome, @'.$name);
  }
  if(!$uid)back('Sign in to continue.');
  if($action==='avatar'&&in_array($_POST['avatar']??'',$avatars,true)){
@@ -115,12 +257,41 @@ header,aside{background:#112340;color:#fff9ec}header a,header small{color:#f1c57
 button,input,textarea,select{font:inherit;padding:11px 14px;border:1px solid #c4b797;border-radius:12px;background:white;color:#112340;margin:6px 0}
 input,textarea{width:100%;display:block}button{cursor:pointer;background:#112340;color:white;border:0}button:hover,button.active{background:#f1c57f;color:#112340}
 small{display:block;color:#74572b}article{border-top:1px solid #ded6ca;padding:14px 0}p{white-space:pre-wrap}audio{width:100%}.reply{margin-left:20px}nav{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+details{margin:16px 0}summary{padding:8px 0;font-weight:600}
+code{display:block;background:#faf7ef;color:#112340;padding:12px;margin:10px 0;border-radius:8px;user-select:all;font-size:17px}
+button{max-width:100%}.muted{background:#fff;color:#112340}
 </style>
 <nav><a href="./">← Apostle Paul Gospel</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
-<header><small>APOSTLE PAUL GOSPEL</small><h1><?=$mod?'Comment moderation':($post?h($post['title']):'Community')?></h1>
+<header><small>APOSTLE PAUL GOSPEL</small><h1><?=$mod?'Community dashboard':($post?h($post['title']):'Community')?></h1>
 <?php if($post):?><a href="<?=linkPost($id)?>">Open <?=h($post['type'])?> ↗</a><?php elseif(!$mod):?><?=$me?'@'.h($me['handle']):'Save favourites and join the conversation.'?><?php endif?></header>
 <?php if(!empty($_SESSION['notice'])){echo '<aside role="status">'.h($_SESSION['notice']).'</aside>';unset($_SESSION['notice']);}?>
+<?php if($me&&!$mod&&isset($_SESSION['newCode'])):?>
+<section><h2>Save this recovery code</h2><p>Keep this code in your password manager with your username <b>@<?=h($me['handle'])?></b>. It can reset your member password once. It will disappear when you leave this page.</p>
+<code><?=h($_SESSION['newCode'])?></code></section>
+<?php unset($_SESSION['newCode']);endif?>
 <?php if($mod):?>
+<nav><a href="#members">Members</a><a href="#backup">Backups</a><a href="#comments">Comments</a></nav>
+<section id="members"><h2>Community members</h2>
+<?php $stats=one('SELECT count(*) AS total,coalesce(sum(s.blocked),0) AS paused FROM members m LEFT JOIN safeguards s ON m.id=s.uid');?>
+<p><?=h($stats['total']-$stats['paused'])?> active · <?=h($stats['paused'])?> suspended</p>
+<form method="get"><input type="hidden" name="review" value="1"><label>Find a member<input name="q" type="search" maxlength="24" value="<?=h($_GET['q']??'')?>"></label><button>Search</button> <a href="?review=1">Clear</a></form>
+<?php $offset=max(0,(int)($_GET['offset']??0));$q=substr(trim($_GET['q']??''),0,24);
+$results=queryDb('SELECT m.id,m.handle,coalesce(s.blocked,0) AS blocked FROM members m LEFT JOIN safeguards s ON m.id=s.uid WHERE instr(m.handle,lower(?))>0 ORDER BY m.id DESC LIMIT 21 OFFSET ?',$q,$offset)->fetchAll();
+foreach(array_slice($results,0,20) as $member):?>
+<article><b>@<?=h($member['handle'])?></b> · <?=$member['blocked']?'Suspended':'Active'?>
+<details><summary><?=$member['blocked']?'Restore access':'Suspend access'?></summary>
+<p><?=$member['blocked']?'This member will be able to sign in again.':'This ends the member’s sign-ins on their next request. Existing approved comments stay visible.'?></p>
+<form method="post"><?=$hidden?><input type="hidden" name="member" value="<?=$member['id']?>"><button name="action" value="<?=$member['blocked']?'restore':'suspend'?>">Confirm for @<?=h($member['handle'])?></button></form></details></article>
+<?php endforeach;if(!$results)echo '<p>No matching members.</p>';?>
+<nav><?php if($offset>0):?><a href="?review=1&amp;q=<?=urlencode($q)?>&amp;offset=<?=max(0,$offset-20)?>">Previous</a><?php endif?>
+<?php if(count($results)>20):?><a href="?review=1&amp;q=<?=urlencode($q)?>&amp;offset=<?=$offset+20?>">Next</a><?php endif?></nav></section>
+<section id="backup"><h2>Community backups</h2>
+<p><?=is_file($today)?'Today’s snapshot is saved.':'Today’s snapshot is unavailable.'?> The first Community visit each day triggers a snapshot. The server keeps up to seven daily copies.</p>
+<details><summary>Download a fresh database copy</summary>
+<p>Keep this private. It includes member emails, password hashes, discussions, favourites and playlists. It excludes articles, uploads and the administrator account.</p>
+<form method="post"><?=$hidden?><label>Administrator password<input type="password" name="current" autocomplete="current-password" required></label><button name="action" value="backup">Download SQLite backup</button></form></details></section>
+<h2 id="comments">Comment moderation</h2>
+
 <p>Approve comments before they appear publicly. Hiding a comment also hides its replies.</p>
 <?php $n=0;foreach(queryDb('SELECT notes.*,members.handle FROM notes JOIN members ON uid=members.id WHERE status>=0 ORDER BY status,notes.id DESC') as $note):
 if(!isset($posts[$note['post']]))continue;$n++;?>
@@ -133,12 +304,39 @@ if(!isset($posts[$note['post']]))continue;$n++;?>
 <?php elseif(!$me):?>
 <section><h2>Member access</h2><p>Use a separate member account for Community. Your username and avatar appear beside approved comments.</p>
 <form method="post"><?=$hidden?>
-<label>Username<input name="handle" autocomplete="username" required pattern="[A-Za-z][A-Za-z0-9_]{2,23}" minlength="3" maxlength="24"></label>
+<label>Username<input autocapitalize="none" spellcheck="false" name="handle" autocomplete="username" required pattern="[A-Za-z][A-Za-z0-9_]{2,23}" minlength="3" maxlength="24"></label>
 <small>Start with a letter. Use 3–24 letters, numbers or underscores.</small>
 <label>Password<input type="password" name="password" required minlength="12" maxlength="72" autocomplete="current-password"></label>
-<small>Use 12–72 bytes. Save your password. Email recovery is unavailable.</small>
+<small>Use 12–72 bytes. Keep your recovery code in a password manager.</small>
+<details><summary>Add a recovery email at registration</summary><label>Email (optional)<input name="email" type="email" autocomplete="email"></label><small>Creating an account with an email requests a verification code. Your email stays private.</small></details>
 <button name="action" value="login">Sign in</button> <button name="action" value="register">Create account</button></form></section>
+<section id="recovery"><details><summary>Forgot your password?</summary>
+<p>Use a saved recovery code or request an email code if you previously verified your address.</p>
+<form method="post"><?=$hidden?><label>Member username<input name="handle" autocomplete="username" required></label>
+<button name="action" value="forgot">Email me a reset code</button></form>
+<h3>Reset password</h3>
+<form method="post"><?=$hidden?><label>Member username<input name="handle" autocomplete="username" required></label>
+<label>Recovery or email code<input name="code" autocomplete="one-time-code" autocapitalize="none" required></label>
+<label>New password (12–72 bytes)<input type="password" name="new" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+<button name="action" value="reset">Reset password</button></form></details></section>
 <?php elseif(!$post):?>
+<section><h2>Account settings</h2>
+<small><?=$security['recovery']?'Recovery code enabled':'Generate a recovery code below'?> · <?=$security['email']?'Email verified':'No verified email'?></small>
+<details <?=one("SELECT uid FROM codes WHERE uid=? AND purpose='verify' AND expires>?",$uid,time())?'open':''?>><summary>Recovery email</summary>
+<?php if($security['email']):?><p><?=h($security['email'])?></p><?php endif?>
+<form method="post"><?=$hidden?><label>Private email<input type="email" name="email" required></label>
+<label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+<button name="action" value="email">Send verification code</button></form>
+<form method="post"><?=$hidden?><label>Code from email (valid for 15 minutes)<input name="code" autocomplete="one-time-code" autocapitalize="none" required></label>
+<button name="action" value="confirm">Verify email</button></form></details>
+<details><summary>Generate a new recovery code</summary><p>This replaces any previous recovery code.</p>
+<form method="post"><?=$hidden?><label>Current password<input type="password" name="current" required autocomplete="current-password"></label>
+<button name="action" value="recover">Generate code</button></form></details>
+<details><summary>Change password</summary>
+<form method="post"><?=$hidden?><label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+<label>New password (12–72 bytes)<input type="password" name="new" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+<button name="action" value="change">Change password</button></form></details></section>
+
 <section><h2><?=h($me['avatar'])?> @<?=h($me['handle'])?></h2>
 <form method="post"><?=$hidden?><label>Avatar <select name="avatar"><?php foreach($avatars as $icon):?><option <?=$me['avatar']===$icon?'selected':''?>><?=$icon?></option><?php endforeach?></select></label> <button name="action" value="avatar">Save avatar</button></form></section>
 <section><h2>Notifications</h2>
@@ -176,6 +374,10 @@ foreach($thread[0]??[] as $top):?>
 <?php if(!$posts):?>Discussions open when the first post is published.<?php endif?>
 <?php foreach($posts as $key=>$item):?><article><small><?=h($item['type'])?></small><a href="?post=<?=$key?>"><?=h($item['title'])?></a></article><?php endforeach?></section>
 <?php endif?><script nonce="<?=$nonce?>">
+if(location.hash==='#recovery'){
+ const recovery=document.querySelector('#recovery details');
+ if(recovery){recovery.open=true;document.querySelector('aside')?.scrollIntoView()}
+}
 const tracks=Array.from(document.querySelectorAll('audio'));
 tracks.forEach((track,i)=>{
  track.onplay=()=>tracks.forEach(other=>{if(track!==other)other.pause()});
