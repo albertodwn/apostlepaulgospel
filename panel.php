@@ -80,6 +80,46 @@ function passage21($input){
  }
  return null;
 }
+function sermonData($id){
+ $name=preg_replace('/\s+/u',' ',trim($_POST['seriesName']??''));
+ if($name==='')return null;
+ $number=filter_var($_POST['episode']??'',FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>9999]]);
+ if(!$name||strlen($name)>320||!$number)finish('Enter a series name and an episode number from 1 to 9999.');
+ $url=trim($_POST['seriesVideo']??'');$video=youtubeId($url);
+ if($url!==''&&!$video)finish('Check the episode’s YouTube link.');
+ $series=compact('name','number','video');
+ $available=[];
+ foreach(items() as $other){
+  $prior=$other['series']??null;
+  if($prior&&strcasecmp($prior['name'],$name)===0){
+   $series['name']=$prior['name'];
+   if($other['id']!==$id&&$prior['number']===$number)finish('That episode number is already used. Check drafts and scheduled teachings too.');
+  }
+  if(stage($other)==='Published')$available[$other['id']]=$other['type'];
+ }
+ foreach(['audio'=>'Music','pdf'=>'Books'] as $key=>$kind){
+  $ref=$_POST['series_'.$key]??'';
+  if($ref==='')continue;
+  if(($available[$ref]??null)!==$kind)finish('Select a published file from '.$kind.'.');
+  $series[$key]=$ref;
+ }
+ return $series;
+}
+function sermonFields($all,$v=[]){?>
+<details class="sermon" <?=$v?'open':''?>><summary>Sermon series · Optional</summary>
+<label>Series name<input name="seriesName" list="seriesNames" maxlength="80" value="<?=esc($v['name']??'')?>" placeholder="Walking by faith"></label>
+<label>Episode number<input name="episode" type="number" min="1" max="9999" value="<?=esc((string)($v['number']??''))?>"></label>
+<label>YouTube link<input type="url" name="seriesVideo" placeholder="https://youtu.be/…" value="<?=empty($v['video'])?'':'https://youtu.be/'.esc($v['video'])?>"></label>
+<small>Publish an MP3 in Music or a study PDF in Books first. Each file is also public in its own section.</small>
+<?php foreach(['audio'=>'Music','pdf'=>'Books'] as $key=>$kind):?>
+<label><?=$key==='audio'?'Audio · MP3':'Study guide · PDF'?><select name="series_<?=$key?>"><option value="">None</option>
+<?php foreach($all as $f):if($f['type']!==$kind||stage($f)!=='Published')continue;?>
+<option value="<?=esc($f['id'])?>" <?=($v[$key]??'')===$f['id']?'selected':''?>><?=esc($f['title'])?></option>
+<?php endforeach?></select></label>
+<?php endforeach?>
+<small>Leave the series name blank for a standalone teaching. Clearing it removes the episode and its links from the series.</small>
+</details>
+<?php }
 function devotionalFields(){
  $passage=passage21($_POST['reference']??'');
  if(!$passage)finish('Enter a valid KJV reference with up to ten verses in one chapter, e.g. Romans 8:1-3.');
@@ -110,7 +150,7 @@ if(isset($_GET['feed'])){
             $weekly=$q->fetchAll(PDO::FETCH_KEY_PAIR);
         }catch(Throwable $e){$weekly=[];}
     }
-    foreach($feed as &$entry){unset($entry['dataRef'],$entry['coverRef']);$entry['weekLikes']=(int)($weekly[$entry['id']]??0);}
+    foreach($feed as &$entry){unset($entry['series']['audio'],$entry['series']['pdf'],$entry['series']['video'],$entry['dataRef'],$entry['coverRef']);$entry['weekLikes']=(int)($weekly[$entry['id']]??0);}
     unset($entry);
     exit(json_encode($feed));
 }
@@ -264,6 +304,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         if(!in_array($type,['Scripture','Teachings','Music','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
         $id=bin2hex(random_bytes(16));
+        $series=(!$mediaOnly&&!$daily&&$type==='Teachings')?sermonData($id):null;
         $category=trim($_POST['category']??'');
         $excerpt=($type==='Books')?trim($_POST['excerpt']??''):'';
         if(strlen($category)>160||strlen($excerpt)>20000||!preg_match('//u',$category.$excerpt))finish('Check the category and excerpt length.');
@@ -301,6 +342,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['featured'=>isset($_POST['featured']),'date'=>$release,'live'=>$action!=='draft'];
         if($daily)$row['devotional']=$reading;
+        if($series)$row['series']=$series;
         if($dataRef!=='')$row['dataRef']=$dataRef;
         if($coverRef!=='')$row['coverRef']=$coverRef;
     }elseif($action==='edit'&&validId($_POST['id']??'')){
@@ -308,6 +350,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         if(!is_file("$dir/$id.json"))finish('Item unavailable.');
         $row=json_decode(file_get_contents("$dir/$id.json"),true);
         if(!empty($row['devotional']))$row['devotional']=devotionalFields();
+        if($row['type']==='Teachings'&&empty($row['devotional'])&&isset($_POST['seriesName'])){
+            $series=sermonData($id);
+            if($series)$row['series']=$series;else unset($row['series']);
+        }
         $row['featured']=isset($_POST['featured']);
         foreach(['title'=>400,'body'=>60000,'category'=>160,'excerpt'=>20000] as $key=>$max){
             $value=trim($_POST[$key]??$row[$key]??'');
@@ -333,7 +379,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(stage($row)==='Published')$_SESSION['viewPost']=$id;
     if(stage($row)==='Scheduled')finish('Scheduled for '.date('j M Y, H:i',$row['date']).' Lagos time.',true);
     if($action==='draft')finish('Draft saved privately.',true);
-    if($action==='edit')finish('Changes saved.');
+    if($action==='edit')finish('Changes saved.',true);
     finish($row['live']?'Published to the website.':'Saved as a private draft.',true);
 }
 ?>
@@ -483,6 +529,8 @@ foreach($all as $post){
 <option data-section="<?=esc($file['post']['type'])?>" value="<?=$file['owner']?>"><?=esc($file['post']['title'])?> · <?=$file['kind']?> · <?=storageLabel($file['size'])?></option>
 <?php endforeach?></select></label>
 <label><span id="fileLabel">Media file</span><input type="file" name="asset"></label>
+<?php if(!$mediaOnly):?><datalist id="seriesNames"><?php foreach(array_unique(array_column(array_column($all,'series'),'name')) as $name):?><option value="<?=esc($name)?>"></option><?php endforeach?></datalist>
+<div id="seriesFields"><?php sermonFields($all)?></div><?php endif?>
 <div id="devFields" hidden>
 <small>Today’s latest devotional appears on the homepage and Daily Walk until midnight in Lagos. Published entries remain in Teachings.</small>
 <label>Scripture reference · KJV<input name="reference" maxlength="60" placeholder="Romans 8:1-3"></label>
@@ -525,6 +573,7 @@ foreach($all as $post){
 <label>Category<input name="category" value="<?=esc($item['category']??'')?>" maxlength="40"></label>
 <?php if(!empty($item['devotional'])):?><label>Scripture reference<input name="reference" maxlength="60" value="<?=esc($item['devotional']['ref'])?>"></label>
 <label>Prayer points<textarea name="prayers" rows="4" maxlength="3000"><?=esc($item['devotional']['prayers'])?></textarea></label><?php endif?>
+<?php if($item['type']==='Teachings'&&empty($item['devotional']))sermonFields($all,$item['series']??[]);?>
 <label>Text<textarea name="body" rows="6" maxlength="15000"><?=esc($item['body'])?></textarea></label>
 <?php if($item['type']==='Books'):?><label>Preview<textarea name="excerpt" maxlength="5000"><?=esc($item['excerpt']??'')?></textarea></label><?php endif?>
 <button name="action" value="edit">Save changes</button></details>
@@ -552,6 +601,8 @@ function adapt(){
  display(fields.cover,!fields.coverRef.value);display(fields.excerpt,type==='Books');
  fields.body.required=!ext;
  const daily=type==='Devotional';
+ const series=document.querySelector('#seriesFields');
+ if(series){series.hidden=type!=='Teachings';series.querySelectorAll('input,select').forEach(el=>el.disabled=series.hidden)}
  document.querySelector('#devFields').hidden=!daily;
  display(fields.reference,daily,true);display(fields.prayers,daily,true);
  document.querySelector('#titleLabel').textContent=type==='Scripture'?'Scripture reference':'Title';
