@@ -17,11 +17,11 @@ select,textarea,progress{display:block;width:100%;margin:10px 0;accent-color:#a8
 #steps>div{padding:10px 0;border-top:1px solid var(--line)}input{width:20px;height:20px;vertical-align:middle;accent-color:#94621d}
 label{cursor:pointer}article{margin:12px 0;padding:14px;background:var(--bg)}article p{white-space:pre-wrap;overflow-wrap:anywhere}
 #notice{position:sticky;top:0;background:var(--bg);color:var(--accent)}footer{font-size:14px}
-</style>
+#today{overflow-wrap:anywhere}#reflection{white-space:pre-wrap}#points li{margin-bottom:10px}</style>
 <header><a href="./">✝ Apostle Paul Gospel</a><a href="bible.html">Bible</a></header>
 <nav><a href="#today">Devotional</a><a href="#plans">Reading plans</a><a href="#journal">Prayer journal</a></nav>
 <div role="alert" id="notice"></div>
-<section id="today"><small id="date"></small><h1></h1><blockquote></blockquote><a id="chapter"></a><p id="reflection"></p><p id="prayer"></p>
+<section id="today"><small id="date"></small><h1></h1><blockquote></blockquote><a id="chapter"></a><p id="reflection"></p><p id="prayer"></p><ol id="points" hidden></ol><p id="archive" hidden><a>Open in Teachings ↗</a></p>
 <div class="row"><button class="gold" id="complete"></button><span id="count"></span></div></section>
 <section id="plans"><h2>Reading plans</h2>
 <label>Choose a plan<select id="plan"></select></label>
@@ -79,7 +79,20 @@ function day(){
  const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
 }
 const link=ref=>'bible.html#'+ref.replace(/ (\d+)(?::(\d+))?$/,(_,c,v)=>'-'+c+'-'+(v||1)).replaceAll(' ','_');
-let shown;
+let shown,custom=null;
+async function refreshDaily(){
+ if(document.hidden||!navigator.onLine)return;
+ try{
+  const res=await fetch('panel.php?daily=1',{cache:'no-store'});
+  if(!res.ok)return;
+  const item=await res.json();
+  if(item!==null&&!item?.reading?.ref)return;
+  if(JSON.stringify(custom)!==JSON.stringify(item)){custom=item;today()}
+ }catch{}
+}
+setInterval(refreshDaily,60000);
+document.addEventListener('visibilitychange',refreshDaily);
+window.addEventListener('online',refreshDaily);
 function today(){
  shown=day();
  const n=Math.floor(Date.parse(shown)/86400000)%readings.length;
@@ -88,6 +101,21 @@ function today(){
  $('h1').textContent=title;$('blockquote').textContent=text;
  $('#chapter').href=link(ref);$('#chapter').textContent=ref+' · KJV ↗';
  $('#reflection').textContent=thought;$('#prayer').textContent=prayers[n];
+ $('#points').replaceChildren();
+ $('#points').hidden=$('#archive').hidden=!custom;
+ if(custom){
+  $('#date').textContent='Daily devotional · '+custom.day+' · Lagos';
+  $('h1').textContent=custom.title;
+  $('blockquote').textContent=custom.reading.verse;
+  $('#chapter').href='bible.html#'+custom.reading.slug;
+  $('#chapter').textContent=custom.reading.ref+' · KJV ↗';
+  $('#reflection').textContent=custom.body;$('#prayer').textContent='Prayer points';
+  for(const line of custom.reading.prayers.split(/\r?\n/)){
+   if(!line.trim())continue;
+   const li=document.createElement('li');li.textContent=line;$('#points').append(li);
+  }
+  $('#archive a').href='./#post-'+custom.id;
+ }
  $('#complete').textContent=data.days[shown]?'✓ Completed · Undo':'Mark complete';
  $('#count').textContent=Object.keys(data.days).length+(Object.keys(data.days).length===1?' day completed':' days completed');
 }
@@ -149,5 +177,5 @@ $('#download').onclick=()=>{
  const report=['Apostle Paul Gospel','Devotional days completed',...Object.keys(data.days),'',...plans.map(([name,refs],i)=>name+'\n'+refs.map(r=>(data.steps[i]?.[r]?'[x] ':'[ ] ')+r).join('\n')),'','Prayer journal',...data.entries.map(x=>x.date+(x.answered?' · Answered '+x.answered:'')+'\n'+x.body+'\n')];
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='My-journal-'+day()+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 };
-today();plan();journal();
+today();plan();journal();refreshDaily();
 </script></html>
