@@ -19,7 +19,14 @@
   $('#account').textContent=data.account?'Read status is saved to your account. Messages stay unread until you open the conversation.':'Guest alerts are saved in this browser. Sign in to Community for personal alerts.';
   list.replaceChildren();
   const rows=data.items.filter(i=>filter==='All'||(filter==='Unread'?!i.read:filter===i.group));
-  if(!rows.length)add(list,'p',filter==='Community'&&!data.account?'Sign in to see community alerts.':'No updates in this view.');
+  const blank=$('#blank');
+  if(blank){
+   blank.hidden=!!rows.length;
+   const guest=filter==='Community'&&!data.account;
+   blank.querySelector('strong').textContent=guest?'Join the conversation':filter==='Unread'?'You’re all caught up':filter==='Schedule'?'No upcoming events':'No new updates yet';
+   blank.querySelector('p').textContent=guest?'Sign in to see replies and personal alerts.':filter==='All'?'New publications and ministry events will appear here.':'Check back soon or explore another section.';
+   const a=blank.querySelector('a');a.href=guest?'community.php':filter==='Schedule'?'ministry.php':'journey.html';a.textContent=guest?'Sign in':filter==='Schedule'?'Events & live':'Read today’s devotional';
+  }else if(!rows.length)add(list,'p','No updates in this view.');
   for(const item of rows){
    const card=add(list,'article',''),a=add(card,'a','');a.href=item.link;
    add(a,'small',(item.read?'':'● Unread · ')+item.kind);
