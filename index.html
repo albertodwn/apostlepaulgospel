@@ -206,7 +206,7 @@ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
 <div id="songQueue"></div>
 </div></dialog>
 <div id="dock" hidden><button id="expand"><b class="trackName"></b><span>Now playing ↗</span></button><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
-<div id="minLinks"><a href="radio.html" target="_blank" rel="noopener">Gospel Radio</a><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="series.html">Sermon series</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=wall">Prayer wall</a><a href="community.php?social=wall&amp;view=testimonies">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
+<div id="minLinks"><a href="profile.html">Artist &amp; ministry</a><a href="radio.html" target="_blank" rel="noopener">Gospel Radio</a><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="series.html">Sermon series</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=wall">Prayer wall</a><a href="community.php?social=wall&amp;view=testimonies">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
 <div id="connection" role="status" hidden></div><details id="appTools"><summary>Install app &amp; offline Bible</summary>
 <div id="installHelp"><p><b>iPhone or iPad</b> · In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown and tap Add.</p>
 <p><b>Android</b> · Choose Install app or Add to Home screen in your browser menu.</p>
@@ -403,7 +403,7 @@ function about(){
  if(links.children.length){element(box,'h3','Connect with us');box.append(links)}
  if(box.children.length){
   document.querySelector('footer').before(box);
-  element(document.querySelector('#minLinks'),'a','About & contact').href='#ministry';
+  element(box,'a','View full profile ↗').href='profile.html';
   if(location.hash==='#ministry')box.scrollIntoView();
  }
 }
