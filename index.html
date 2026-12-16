@@ -114,6 +114,31 @@ header{border-bottom:1px solid var(--line);margin-bottom:18px}
 #upcoming span:last-child:not(:nth-child(2)){margin-left:auto;font-weight:400}
 #reminders{margin:22px 0;border-top:1px solid var(--line);padding-top:16px}summary{cursor:pointer}#atTime{background:var(--paper);color:var(--ink);padding:10px;border-radius:12px;font-size:16px;border:1px solid var(--line)}
 @media(max-width:520px){#minLinks{display:grid;grid-template-columns:1fr 1fr}#minLinks a{justify-content:center;min-height:44px}}
+.welcome{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:24px 0 18px}
+.welcome h1{font-size:clamp(25px,3vw,36px);margin:4px 0;letter-spacing:-.6px}
+.welcome a,.daily a{display:inline-flex;align-items:center;color:var(--accent)}
+.daily a{margin-top:12px;padding:0;border:none;min-height:34px}
+.spotlight{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:22px 0}
+.pick{border:1px solid var(--line);border-radius:18px;padding:16px;min-width:0;background:#bf994308}
+.pick h2{margin:0 0 14px;font-size:clamp(21px,2vw,25px)}
+.pick a{display:block;padding:0;border:0;border-radius:8px;overflow-wrap:anywhere}
+.pick a:hover h3{text-decoration:underline;text-underline-offset:4px}
+.pick a+a{border-top:1px solid var(--line);border-radius:0;margin-top:14px;padding-top:14px}
+.pick h3{font-size:22px;margin:5px 0 8px}
+.pick a+a h3{font-size:18px}
+.pick small{letter-spacing:1px}
+.pick .action{font-size:14px;color:var(--accent)}
+.pick img,.pick .artwork{display:block;width:100%;height:138px;border-radius:11px;margin:0 0 14px;object-fit:cover}
+.pick .artwork{display:flex;font-size:44px}
+.pick .artwork.Music{background:radial-gradient(circle,#ffdda2 0 3%,#ac633f 3% 13%,transparent 13%),repeating-radial-gradient(circle,#172844 0 4px,#283959 5px 6px)}
+.pick .artwork.Music:before{display:none}
+@media(max-width:730px){
+.spotlight{grid-template-columns:1fr;gap:12px}
+.pick a:first-of-type{display:grid;grid-template-columns:86px 1fr;column-gap:16px;align-items:center}
+.pick img,.pick .artwork{grid-row:1/4;margin:0;height:92px;font-size:28px}
+.pick h3{font-size:19px}.pick h2{margin-bottom:10px}.pick small{font-size:10px}
+.welcome{margin:16px 0;gap:4px}.welcome a{border:0;padding:0;min-height:36px}
+}
 </style>
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
 <main><div id="searchBox"><a href="community.php">Community</a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
@@ -271,22 +296,60 @@ document.querySelector('#calendarForm').onsubmit=ev=>{
  const link=document.createElement('a');link.href=url;link.download='APG-daily-scripture.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
 };
 
+function welcome(){
+ const box=document.createElement('div');box.className='welcome';
+ const intro=element(box,'div');
+ element(intro,'small',new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}));
+ element(intro,'h1','Welcome to Apostle Paul Gospel');
+ let chapter='';
+ try{chapter=localStorage.apgChapter||''}catch{}
+ if(/^[A-Za-z0-9_]{1,25}-\d{1,3}$/.test(chapter)){
+  element(box,'a','Continue '+chapter.replaceAll('_',' ').replace('-',' ')+' ↗').href='bible.html#'+chapter;
+ }else element(box,'a','Start a reading plan ↗').href='journey.html#plans';
+ view.prepend(box);
+}
 function discover(){
  const home=document.querySelector('#discover');
  if(!home)return;
  home.replaceChildren();
- const featured=posts.filter(x=>x.featured);
- const sermons=posts.filter(x=>['Teachings','Videos'].includes(x.type)&&/sermon/i.test(x.category||''));
+ const sermons=posts.filter(x=>['Teachings','Videos'].includes(x.type)&&/\bsermons?\b/i.test(x.category||''));
  const popular=posts.filter(x=>x.weekLikes>0).sort((a,b)=>b.weekLikes-a.weekLikes);
  const used=new Set();
+ const grid=element(home,'div');grid.className='spotlight';
+ const priority=items=>[...items.filter(x=>x.featured),...items.filter(x=>!x.featured)];
+ function group(title,items,fallback){
+  const group=element(grid,'div');group.className='pick';
+  element(group,'h2',title);
+  const picks=items.length?items.slice(0,3):[fallback];
+  picks.forEach((item,n)=>{
+   const a=element(group,'a'),preview=item===fallback;
+   if(!preview)used.add(item.id);
+   a.href=preview?'#'+item.type.toLowerCase():'#post-'+item.id;
+   if(preview)a.onclick=e=>{if(!e.metaKey&&!e.ctrlKey){e.preventDefault();go(pages.indexOf(item.type))}};
+   if(!n){
+    const art=()=>a.prepend(artwork(a,item,{Music:' ',Books:'✦',Teachings:'“ ”',Videos:'▷'}[item.type]));
+    if(item.cover||item.youtube){
+     const img=element(a,'img');img.alt='';img.loading='lazy';
+     img.onerror=()=>{img.remove();art()};
+     img.src=item.cover?'panel.php?cover='+encodeURIComponent(item.id):'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
+    }else art();
+   }
+   element(a,'small',preview?item.label:(item.featured?'Featured · ':'')+(item.category||item.type));
+   element(a,'h3',item.title);
+   element(a,'span',(preview?item.action:{Music:'Open track',Books:'Open book',Teachings:'Read teaching',Videos:'Watch video'}[item.type])+' ↗').className='action';
+  });
+ }
+ const teachings=posts.filter(x=>x.type==='Teachings'&&!sermons.includes(x));
+ group(sermons.length?(sermons.some(x=>x.featured)?'Featured sermons':'Latest sermons'):'Scripture studies',priority(sermons.length?sermons:teachings),{type:'Teachings',label:'Eight reflections',title:'Faith, hope, love and purpose',action:'Explore studies'});
+ group('Latest music',posts.filter(x=>x.type==='Music'),{type:'Music',label:'Song in development',title:'God Sharpens God',action:'Read the song idea'});
+ group('Recommended books',priority(posts.filter(x=>x.type==='Books')),{type:'Books',label:'Manuscript preview',title:'2nd Birth',action:'About the book'});
  function row(name,items,max=3){
   const chosen=items.filter(x=>!used.has(x.id)).slice(0,max);
   chosen.forEach(x=>used.add(x.id));shelf(home,name,chosen);
  }
- row('Featured sermons',sermons.filter(x=>x.featured));
- row('Featured',featured);
+ row('Featured',posts.filter(x=>x.featured));
  shelf(home,'Trending this week',popular.slice(0,3));popular.slice(0,3).forEach(x=>used.add(x.id));
- row('Latest sermons',sermons);
+ row('More sermons',sermons);
  shelf(home,'Recently played',recent.map(id=>posts.find(x=>x.id===id&&x.type==='Music')).filter(Boolean).slice(0,3));
  row('New releases',posts.filter(x=>x.type!=='Scripture'));
 }
@@ -313,6 +376,7 @@ function skip(amount,auto=false){
 audio.onended=()=>skip(1,true);
 function decorate(){
  if(page===0){
+  welcome();
   const [topic,ref,verse,title,reflection]=readings[dailyIndex];
   const daily=document.createElement('div');daily.className='daily';
   const body=element(daily,'div');
