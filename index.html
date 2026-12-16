@@ -66,7 +66,7 @@ header{border-bottom:1px solid var(--line);margin-bottom:18px}
 #searchBox a{background:#112340;color:#fff7e9;border:1px solid #b08c56}
 .hero{border-radius:22px}
 .daily{margin:20px 0 26px;padding:clamp(18px,3vw,32px);background:linear-gradient(120deg,#dcae531e,#dcae5308);border:1px solid var(--line);border-radius:18px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px}
-.daily h2{margin:8px 0;font-size:clamp(24px,3vw,33px)}
+.daily>div{min-width:0;overflow-wrap:anywhere}.daily h2{margin:8px 0;font-size:clamp(24px,3vw,33px)}
 .daily p{margin:0}.daily button,.playButton{background:#efc27c;color:#112340}
 .shelf{margin:30px 0}
 .shelf h2{font-size:30px;margin:10px 0 16px}
@@ -606,16 +606,40 @@ pickSong('#shuffleQueue').onclick=()=>{
  queue=[queue.find(t=>t.id===current),...rest];paintQueue();musicNotice('Queue shuffled.');
 };
 window.addEventListener('pageshow',e=>{if(e.persisted&&library)syncSongs()});
+let dailyPost=null;
+function fillDevotional(daily){
+ const [topic,ref,verse,title,reflection]=readings[dailyIndex];
+ daily.replaceChildren();
+ const body=element(daily,'div');
+ element(body,'small','Daily devotional · '+(dailyPost?.category||dailyPost?.reading.ref||topic));
+ element(body,'h2',dailyPost?.title||title);
+ const excerpt=dailyPost?.body||reflection;
+ element(body,'p',excerpt.length>280?excerpt.slice(0,277)+'…':excerpt);
+ if(dailyPost)element(daily,'button','Read & pray ↗').onclick=()=>location.assign('journey.html#today');
+ else element(daily,'button',ref+' ↗').onclick=()=>{read(dailyIndex);scrollTo(0,0)};
+ const walk=element(body,'a','Reading plans & prayer journal ↗');walk.href='journey.html#plans';
+}
+async function refreshDevotional(){
+ if(document.hidden||!navigator.onLine||page!==0)return;
+ try{
+  const res=await fetch('panel.php?daily=1',{cache:'no-store'});
+  if(!res.ok)return;
+  const item=await res.json();
+  if(item!==null&&!item?.reading?.ref)return;
+  if(JSON.stringify(item)===JSON.stringify(dailyPost))return;
+  dailyPost=item;
+  const card=document.querySelector('#dailyReading');if(card)fillDevotional(card);
+ }catch{}
+}
+setInterval(refreshDevotional,60000);
+document.addEventListener('visibilitychange',refreshDevotional);
+window.addEventListener('online',refreshDevotional);
+window.addEventListener('hashchange',()=>setTimeout(refreshDevotional,0));
 function decorate(){
  if(page===0){
   welcome();
-  const [topic,ref,verse,title,reflection]=readings[dailyIndex];
-  const daily=document.createElement('div');daily.className='daily';
-  const body=element(daily,'div');
-  element(body,'small','Daily devotional · '+topic);
-  element(body,'h2',title);element(body,'p',reflection);
-  element(daily,'button',ref+' ↗').onclick=()=>{read(dailyIndex);scrollTo(0,0)};
-  const walk=element(body,'a','Reading plans & prayer journal ↗');walk.href='journey.html#plans';
+  const daily=document.createElement('div');daily.className='daily';daily.id='dailyReading';
+  fillDevotional(daily);
   view.querySelector('.hero').after(daily);
 
   const home=document.createElement('div');home.id='discover';daily.after(home);
@@ -711,7 +735,17 @@ function showPosts(){
    if(item.category)add(article,'small',item.category+'  ·  ');
    add(article,'small',new Date(item.date*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}));
    add(article,'h3',item.title);
+   if(item.devotional){
+    add(article,'small','Daily devotional');
+    add(article,'p',item.devotional.verse);
+    add(article,'a',item.devotional.ref+' · KJV ↗').href='bible.html#'+item.devotional.slug;
+   }
    if(item.body)add(article,'p',item.body);
+   if(item.devotional){
+    add(article,'h3','Prayer points');
+    const points=add(article,'ol','');
+    item.devotional.prayers.split(/\r?\n/).filter(v=>v.trim()).forEach(v=>add(points,'li',v));
+   }
    const url='panel.php?media='+encodeURIComponent(item.id);
    if(page===4){
      const yt=/^[a-zA-Z0-9_-]{11}$/.test(item.youtube||'');
@@ -809,5 +843,5 @@ if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-stor
  search()}})
  .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.className='feedError';note.textContent=navigator.onLine?'New publications could not load. Refresh to try again.':'Reconnect to load new publications.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
-render()
+render();refreshDevotional()
 </script><script src="/offline.js"></script><script src="notifications.js"></script></html>
