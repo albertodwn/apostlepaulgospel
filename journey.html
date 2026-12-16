@@ -1,0 +1,153 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily walk · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}body{--bg:#faf8ef;--ink:#142340;--card:white;--line:#ded8c8;--accent:#805316;margin:auto;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui;max-width:850px;padding:18px clamp(14px,4vw,36px) 60px}
+.dark{--bg:#101b30;--ink:#fff9ec;--card:#192943;--line:#42516a;--accent:#efc985;color-scheme:dark}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+a{color:var(--accent);text-underline-offset:4px}header a{font:bold 19px Georgia;text-decoration:none}
+nav{justify-content:start;margin:14px 0;gap:16px;font-weight:600;font-size:14px}
+h1,h2,h3,blockquote{font:normal clamp(28px,5vw,40px)/1.18 Georgia;margin:12px 0}h2{font-size:30px}h3{font-size:22px}
+section,article{border-radius:18px;border:1px solid var(--line);padding:clamp(16px,4vw,28px);background:var(--card);margin:16px 0}
+#today{background:radial-gradient(ellipse at top right,#354869,#142340 70%);color:#fff9ec;border:none}
+#today a,#today small{color:#ffda99}small{color:var(--accent);font-weight:600}
+blockquote{font-size:clamp(22px,4vw,30px);border-left:2px solid #edbe71;padding-left:16px}
+button,textarea,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;cursor:pointer;padding:9px 12px;min-height:44px}
+button{font-size:15px;color:var(--ink)}.gold{background:#f3ca85;color:#132340;font-weight:600;border:none}
+select,textarea,progress{display:block;width:100%;margin:10px 0;accent-color:#a87323}textarea{cursor:text;resize:vertical}
+#steps>div{padding:10px 0;border-top:1px solid var(--line)}input{width:20px;height:20px;vertical-align:middle;accent-color:#94621d}
+label{cursor:pointer}article{margin:12px 0;padding:14px;background:var(--bg)}article p{white-space:pre-wrap;overflow-wrap:anywhere}
+#notice{position:sticky;top:0;background:var(--bg);color:var(--accent)}footer{font-size:14px}
+</style>
+<header><a href="./">✝ Apostle Paul Gospel</a><a href="bible.html">Bible</a></header>
+<nav><a href="#today">Devotional</a><a href="#plans">Reading plans</a><a href="#journal">Prayer journal</a></nav>
+<div role="alert" id="notice"></div>
+<section id="today"><small id="date"></small><h1></h1><blockquote></blockquote><a id="chapter"></a><p id="reflection"></p><p id="prayer"></p>
+<div class="row"><button class="gold" id="complete"></button><span id="count"></span></div></section>
+<section id="plans"><h2>Reading plans</h2>
+<label>Choose a plan<select id="plan"></select></label>
+<div class="row"><strong id="score"></strong><a id="resume"></a></div>
+<progress aria-label="Plan progress"></progress>
+<div id="steps"></div></section>
+<section id="journal"><h2>My prayer journal</h2>
+<p>Entries and progress stay in this browser. Anyone using this browser can read them, even after sign-out. Clearing site data removes them. Nothing here is posted to the community.</p>
+<form><label for="entry">What’s on your heart?</label><textarea id="entry" rows="4" maxlength="5000" required></textarea>
+<div class="row"><button id="save" class="gold">Save prayer</button><button type="button" id="cancel" hidden>Cancel edit</button></div></form>
+<select id="filter" aria-label="Filter prayers"><option>All prayers</option><option>Still praying</option><option>Answered</option></select>
+<div id="entries"></div></section>
+<footer><p>Keep your copy somewhere private. The download includes your prayers and reading progress in plain text.</p><button id="download">Download my journal and progress</button></footer>
+<script>
+const readings=[
+['Faith','2 Corinthians 5:7','(For we walk by faith, not by sight:)','A step before certainty','Paul describes walking, an ordinary act repeated day after day. What small act of trust can you take before you know how things will turn out?'],
+['Hope','Romans 12:12','Rejoicing in hope; patient in tribulation; continuing instant in prayer;','A rhythm for waiting','Paul gives us three things to practise while we wait. Name one reason for joy, one place you need patience and one person to remember in prayer.'],
+['Love','1 Corinthians 16:14','Let all your things be done with charity.','Love in ordinary work','Think about the next message you need to send. How would you write it if the person receiving it were sitting beside you?'],
+['Purpose','Colossians 3:23','And whatsoever ye do, do it heartily, as to the Lord, and not unto men;','Work no one sees','Choose one task that rarely earns applause. Give it the same care you would give a gift for someone you love.'],
+['Faith','Romans 10:17','So then faith cometh by hearing, and hearing by the word of God.','A voice worth hearing','Read this verse aloud twice. Which word stays with you after the second reading? Carry it into your next conversation.'],
+['Hope','Romans 8:25','But if we hope for that we see not, then do we with patience wait for it.','The quiet work of hope','A farmer waters the soil long before the first leaf appears. What can you tend today while you wait for an answer?'],
+['Love','Romans 12:15','Rejoice with them that do rejoice, and weep with them that weep.','Room for two stories','Someone you know may be celebrating while someone else is grieving. Make room for each of them today. Ask a question and listen before offering advice.'],
+['Purpose','1 Thessalonians 5:21','Prove all things; hold fast that which is good.','What will you keep?','Think of a piece of advice you heard this week. Test it against Scripture. What part is worth putting into practice?']
+];
+const prayers=[
+'Lord, give me courage to take the next faithful step while the path ahead is still unclear.',
+'Father, when waiting wears me down, bring someone to mind whom I can pray for today.',
+'Lord, let the person who receives my next message feel loved and respected.',
+'God, help me give my full attention to the quiet work that only you see.',
+'Lord, help me carry your word into the way I listen and speak today.',
+'Father, teach me patience as I tend to what you have placed in my care.',
+'Lord, give me the grace to celebrate another person’s joy and to sit with someone in sorrow.',
+'God, help me weigh the advice I hear and hold on to what is good.'
+];
+const plans=[
+ ['A week of prayer',['Psalms 5','Matthew 6','Luke 11','Romans 8','Ephesians 3','Philippians 4','1 Thessalonians 5']],
+ ['Paul’s letter to the Romans',Array.from({length:16},(_,i)=>'Romans '+(i+1))],
+ ['The Gospel of John',Array.from({length:21},(_,i)=>'John '+(i+1))]
+];
+const $=s=>document.querySelector(s),key='apgWalk1';
+let data={days:{},steps:{},entries:[],plan:0},editing=null,raw=null,blocked=false;
+try{
+ document.body.classList.toggle('dark',localStorage.apgDark==='true');
+ raw=localStorage.getItem(key);if(raw)data=JSON.parse(raw);
+}catch{blocked=true;$('#notice').textContent='Browser storage unavailable. Changes cannot be saved.'}
+function store(change){
+ try{
+  if(blocked||localStorage.getItem(key)!==raw){$('#notice').textContent='Storage changed. Copy unsaved text and reload before editing.';return false}
+  const next=JSON.parse(JSON.stringify(data));change(next);
+  const value=JSON.stringify(next);localStorage.setItem(key,value);
+  raw=value;data=next;$('#notice').textContent='';return true;
+ }catch{$('#notice').textContent='Unable to save. Check browser storage.';return false}
+}
+function day(){
+ const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
+}
+const link=ref=>'bible.html#'+ref.replace(/ (\d+)(?::(\d+))?$/,(_,c,v)=>'-'+c+'-'+(v||1)).replaceAll(' ','_');
+let shown;
+function today(){
+ shown=day();
+ const n=Math.floor(Date.parse(shown)/86400000)%readings.length;
+ const [topic,ref,text,title,thought]=readings[n];
+ $('#date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+' · '+topic;
+ $('h1').textContent=title;$('blockquote').textContent=text;
+ $('#chapter').href=link(ref);$('#chapter').textContent=ref+' · KJV ↗';
+ $('#reflection').textContent=thought;$('#prayer').textContent=prayers[n];
+ $('#complete').textContent=data.days[shown]?'✓ Completed · Undo':'Mark complete';
+ $('#count').textContent=Object.keys(data.days).length+(Object.keys(data.days).length===1?' day completed':' days completed');
+}
+$('#complete').onclick=()=>{
+ if(shown===day())store(d=>{if(d.days[shown])delete d.days[shown];else d.days[shown]=true});
+ today()
+};
+setInterval(()=>{if(shown!==day())today()},30000);
+plans.forEach(([name,list],i)=>$('#plan').add(new Option(name+' · '+list.length+' days',i)));
+$('#plan').onchange=e=>{store(d=>d.plan=+e.target.value);plan()};
+function plan(){
+ const i=data.plan,refs=plans[i][1],done=data.steps[i]||{},steps=$('#steps');
+ $('#plan').value=i;steps.replaceChildren();
+ const total=refs.filter(r=>done[r]).length,next=refs.find(r=>!done[r]);
+ $('#score').textContent=total+' of '+refs.length+' chapters';
+ $('progress').max=refs.length;$('progress').value=total;
+ $('#resume').href=link(next||refs[0]);$('#resume').textContent=next?'Continue · '+next:'Completed · Read again';
+ refs.forEach((ref,j)=>{
+  const row=document.createElement('div'),label=document.createElement('label'),box=document.createElement('input'),a=document.createElement('a');
+  row.className='row';box.type='checkbox';box.checked=!!done[ref];
+  box.onchange=()=>{store(d=>{d.steps[i]??={};d.steps[i][ref]=box.checked});plan();steps.querySelectorAll('input')[j].focus({preventScroll:true})};
+  label.append(box,' Day '+(j+1));a.href=link(ref);a.textContent=ref+' ↗';row.append(label,a);steps.append(row);
+ })
+}
+const entry=$('#entry');
+function reset(){editing=null;entry.value='';$('#save').textContent='Save prayer';$('#cancel').hidden=true}
+$('#cancel').onclick=reset;
+$('form').onsubmit=e=>{
+ e.preventDefault();const body=entry.value.trim();if(!body){entry.focus();return}
+ if(store(d=>{
+  if(editing)d.entries.find(x=>x.id===editing).body=body;
+  else d.entries.unshift({id:Date.now(),date:day(),body,answered:null})
+ })){reset();$('#filter').selectedIndex=0;journal()}
+};
+function journal(){
+ const out=$('#entries'),filter=$('#filter').selectedIndex;out.replaceChildren();
+ for(const item of data.entries){
+  if(filter&&filter!==(item.answered?2:1))continue;
+  const card=document.createElement('article'),p=document.createElement('p'),info=document.createElement('small'),row=document.createElement('div');
+  info.textContent=item.date+(item.answered?' · Answered '+item.answered:' · Still praying');p.textContent=item.body;
+  row.className='row';
+  function button(title,fn){const b=document.createElement('button');b.textContent=title;b.onclick=fn;row.append(b)}
+  button(item.answered?'Reopen':'Mark answered',()=>{if(store(d=>d.entries.find(x=>x.id===item.id).answered=item.answered?null:day()))journal()});
+  button('Edit',()=>{
+   if(entry.value&&!confirm('Discard your unsaved text?'))return;
+   editing=item.id;entry.value=item.body;$('#save').textContent='Save changes';$('#cancel').hidden=false;entry.focus()
+  });
+  button('Delete',()=>{
+   if(confirm('Permanently delete this prayer from this browser?')&&store(d=>d.entries=d.entries.filter(x=>x.id!==item.id))){
+    if(editing===item.id)reset();journal()
+   }
+  });
+  card.append(info,p,row);out.append(card)
+ }
+ if(!out.children.length)out.textContent=filter?'No prayers in this view.':'Your first saved prayer will appear here.'
+}
+$('#filter').onchange=journal;
+$('#download').onclick=()=>{
+ const report=['Apostle Paul Gospel','Devotional days completed',...Object.keys(data.days),'',...plans.map(([name,refs],i)=>name+'\n'+refs.map(r=>(data.steps[i]?.[r]?'[x] ':'[ ] ')+r).join('\n')),'','Prayer journal',...data.entries.map(x=>x.date+(x.answered?' · Answered '+x.answered:'')+'\n'+x.body+'\n')];
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='My-journal-'+day()+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+};
+today();plan();journal();
+</script></html>
