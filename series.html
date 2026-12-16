@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sermon series · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}
+body{--ink:#152340;--paper:#faf7ef;--card:#fff;--line:#ded7c8;--accent:#805422;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui;margin:0 auto;padding:0 5% 5rem;max-width:1180px;overflow-wrap:anywhere}
+.dark{--ink:#fff9ef;--paper:#0c1627;--card:#172544;--line:#394663;--accent:#f1ca87;color-scheme:dark}
+header,.row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+header{padding:24px 0;border-bottom:1px solid var(--line)}
+a{color:var(--accent);text-underline-offset:4px}
+header a:first-child{font:bold 21px Georgia;text-decoration:none}
+h1,h2,h3{font:normal clamp(30px,4vw,46px)/1.15 Georgia;margin:16px 0}
+h3{font-size:24px}
+small{font-weight:700;letter-spacing:.12em;color:var(--accent)}
+section,article,aside{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:clamp(16px,3vw,32px);min-width:0}
+section{margin:24px 0;background:radial-gradient(circle at 95% 100%,#394565,transparent 48%),#152340;color:#fff9ef;--accent:#f3ce91}
+section a{color:#ffda98}
+button,select{background:transparent;color:inherit;font:inherit;border:1px solid var(--line);border-radius:24px;padding:10px 16px;cursor:pointer;max-width:100%}
+select{background:var(--card);color:var(--ink);border-radius:12px;margin:8px 0;display:block;width:100%}
+.primary{background:#edc789;color:#14213c;font-weight:650;border-color:transparent}
+button:disabled{opacity:.65}
+progress,audio,iframe{width:100%;display:block;margin:14px 0;accent-color:#efc783}
+iframe{aspect-ratio:16/9;border:0}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:20px;align-items:start}
+aside a{display:block;border-top:1px solid var(--line);padding:14px 4px;color:inherit;text-decoration:none}
+aside a[aria-current],aside a:hover{color:var(--accent);font-weight:700}
+.text{font:20px/1.7 Georgia;white-space:pre-wrap}
+footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
+@media(max-width:760px){.grid{grid-template-columns:100%}header{font-size:14px}header a:first-child{font-size:18px}}
+</style></head><body>
+<header><a href="./#teachings">← Apostle Paul Gospel</a><a href="dashboard.html#sermons">My dashboard</a></header>
+<main>Loading sermon series…</main>
+<script>
+const main=document.querySelector('main'),endpoint='community.php?series=1',key='apgEpisodes';
+let data,done,busy=false;
+try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
+function add(parent,tag,text=''){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+function link(parent,label,url){const a=add(parent,'a',label);a.href=url;return a}
+function row(parent){const el=add(parent,'div');el.className='row';return el}
+function url(ep){return '#episode-'+ep.id}
+function localDone(){try{const ids=JSON.parse(localStorage.getItem(key));if(Array.isArray(ids))return ids}catch{}return []}
+function render(){
+ main.replaceChildren();
+ const hero=add(main,'section');
+ add(hero,'small','APOSTLE PAUL GOSPEL');
+ add(hero,'h1','Sermon series');
+ const all=data.episodes;
+ if(!all.length){
+  add(hero,'p','The first series will appear here when an episode is published.');
+  link(hero,'Explore teachings ↗','./#teachings');return
+ }
+ const selected=all.find(e=>url(e)===location.hash);
+ if(!selected&&location.hash)add(hero,'p','That episode is unavailable. Choose another below.');
+ const ep=selected||all.find(e=>!done.has(e.id))||all[0];
+ const list=all.filter(e=>e.name===ep.name),i=list.indexOf(ep);
+ const label=add(hero,'label','Choose a series'),select=add(label,'select');
+ for(const name of new Set(all.map(e=>e.name))){
+  const opt=add(select,'option',name);opt.value=name;opt.selected=name===ep.name
+ }
+ select.onchange=()=>{const group=all.filter(e=>e.name===select.value);location.hash=url(group.find(e=>!done.has(e.id))||group[0])};
+ const count=list.filter(e=>done.has(e.id)).length;
+ const bar=add(hero,'progress');bar.max=list.length;bar.value=count;bar.setAttribute('aria-label','Series progress');
+ const stats=row(hero);
+ add(stats,'span',count+' of '+list.length+' completed'+(count===list.length?' · Series complete':''));
+ if(data.account)add(stats,'span','Saved to your account');
+ else{add(stats,'span','Progress stays in this browser.');link(stats,'Sign in for account progress','community.php')}
+ const grid=add(main,'div');grid.className='grid';
+ const article=add(grid,'article');
+ add(article,'small','EPISODE '+ep.number);
+ add(article,'h2',ep.title);
+ if(ep.video){
+  const tools=row(article),play=add(tools,'button','▶ Watch here');
+  link(tools,'Open YouTube ↗','https://youtu.be/'+ep.video);
+  play.onclick=()=>{
+   const frame=document.createElement('iframe');frame.title=ep.title;frame.allowFullscreen=true;
+   frame.allow='autoplay; encrypted-media; picture-in-picture';
+   frame.src='https://www.youtube-nocookie.com/embed/'+ep.video+'?autoplay=1';
+   tools.after(frame);play.remove()
+  }
+ }
+ if(ep.audio){const audio=add(article,'audio');audio.controls=true;audio.preload='none';audio.src='panel.php?media='+ep.audio}
+ if(ep.pdf)link(article,'Read the study guide · PDF ↗','reader.html?book='+ep.pdf);
+ add(article,'p',ep.body).className='text';
+ const tools=row(article),mark=add(tools,'button'),share=add(tools,'button','Share episode');
+ mark.className='primary';
+ const status=add(article,'p');status.role='status';
+ function update(){
+  mark.textContent=done.has(ep.id)?'Completed ✓ · Undo':'Mark complete';
+  mark.disabled=busy;
+  bar.value=list.filter(e=>done.has(e.id)).length;
+  stats.firstChild.textContent=bar.value+' of '+list.length+' completed'+(bar.value===list.length?' · Series complete':'');
+  for(const [j,a] of [...aside.querySelectorAll('a')].entries())a.textContent=(done.has(list[j].id)?'✓ ':'')+list[j].number+' · '+list[j].title;
+ }
+ share.onclick=async()=>{
+  const href=new URL(url(ep),location.href).href;
+  try{if(navigator.share)await navigator.share({title:ep.title,url:href});
+  else{await navigator.clipboard.writeText(href);status.textContent='Episode link copied.'}}
+  catch(err){if(err.name!=='AbortError')status.textContent=href}
+ };
+ mark.onclick=async()=>{
+  if(busy)return;
+  busy=true;mark.disabled=true;status.textContent='Saving…';
+  const flag=done.has(ep.id)?'0':'1';
+  try{
+   if(data.account){
+    const r=await fetch(endpoint,{method:'POST',body:new URLSearchParams({csrf:data.csrf,account:data.account,episode:ep.id,done:flag})});
+    if(!r.ok)throw Error();
+    done=new Set((await r.json()).completed)
+   }else{
+    const next=new Set(localDone());if(flag==='1')next.add(ep.id);else next.delete(ep.id);
+    localStorage.setItem(key,JSON.stringify([...next]));done=next
+   }
+   status.textContent='Progress saved.'
+  }catch{status.textContent='Could not save. Refresh and try again.'}
+  finally{busy=false;if(mark.isConnected)update();else render()}
+ };
+ const nav=row(add(article,'footer'));
+ if(i)link(nav,'← Previous',url(list[i-1]));
+ if(i+1<list.length)link(nav,'Next episode →',url(list[i+1]));
+ link(nav,'Discuss','community.php?post='+ep.id);
+ const aside=add(grid,'aside');add(aside,'small','EPISODES');add(aside,'h3',ep.name);
+ for(const item of list){const a=link(aside,'',url(item));if(item===ep)a.setAttribute('aria-current','page')}
+ update();document.title=ep.title+' · '+ep.name+' · Apostle Paul Gospel';
+}
+async function load(){
+ try{
+  const r=await fetch(endpoint,{cache:'no-store'});if(!r.ok)throw Error();
+  data=await r.json();done=new Set(data.account?data.completed:localDone());render()
+ }catch{main.textContent='Could not load series. ';add(main,'button','Try again').onclick=load}
+}
+window.onhashchange=()=>{if(data){render();window.scrollTo(0,0)}};
+window.onpageshow=e=>{if(e.persisted)load()};
+load()
+</script></body></html>
