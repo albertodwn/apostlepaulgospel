@@ -36,6 +36,24 @@ function releaseAt(){
     if(!$at||$at->format('Y-m-d\TH:i')!==$value||$at->getTimestamp()<=time())finish('Choose a future date and time in Lagos.');
     return $at->getTimestamp();
 }
+function identity(){
+    global $dir;
+    return is_file("$dir/ministry.profile")?(json_decode(file_get_contents("$dir/ministry.profile"),true)?:[]):[];
+}
+$channels=['youtubeChannel'=>'YouTube','facebook'=>'Facebook','instagram'=>'Instagram','tiktok'=>'TikTok','xLink'=>'X','whatsapp'=>'WhatsApp'];
+if(isset($_GET['identity'])){
+    $profile=identity();
+    $part=$_GET['identity'];
+    if(in_array($part,['logo','banner'],true)){
+        $asset=$profile[$part]??null;
+        if(!$asset||!validId($asset['id'])||!is_file("$dir/".$asset['id'].'.brand')){http_response_code(404);exit;}
+        header('Content-Type: '.$asset['mime']);
+        readfile("$dir/".$asset['id'].'.brand');exit;
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    foreach(['logo','banner'] as $key)$profile[$key]=isset($profile[$key]);
+    exit(json_encode($profile));
+}
 function items(){
     global $dir;
     $rows=[];
@@ -131,6 +149,44 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         session_regenerate_id(true);unset($_SESSION['csrf']);$_SESSION['until']=time()+3600;finish('Signed in.');
     }
+    if($action==='identity'){
+        $previous=identity();$profile=$previous;$incoming=[];
+        foreach(['headline'=>400,'intro'=>1000,'bio'=>10000,'location'=>1000,'email'=>254,'phone'=>32,'bannerAlt'=>600]+array_fill_keys(array_keys($channels),600) as $k=>$max){
+            $v=trim($_POST[$k]??'');
+            if(strlen($v)>$max||!preg_match('//u',$v))finish('Check your text and link lengths.');
+            if($v!==''&&isset($channels[$k])&&(!filter_var($v,FILTER_VALIDATE_URL)||parse_url($v,PHP_URL_SCHEME)!=='https'||parse_url($v,PHP_URL_USER)!==null))finish('Enter a full https:// link for '.$channels[$k].'.');
+            if($v!==''&&$k==='email'&&!filter_var($v,FILTER_VALIDATE_EMAIL))finish('Check the public email address.');
+            if($v!==''&&$k==='phone'&&!preg_match('/^\+?[0-9 ()-]{6,31}$/D',$v))finish('Check the public phone number.');
+            $profile[$k]=$v;
+        }
+        foreach(['logo','banner'] as $k){
+            if(isset($_POST['remove_'.$k]))unset($profile[$k]);
+            $upload=$_FILES[$k]??[];
+            if(($upload['error']??4)===4)continue;
+            if($upload['error']!==0||$upload['size']>4194304)finish('Choose an image up to 4 MB.');
+            $info=@getimagesize($upload['tmp_name']);
+            if(!$info||!in_array($info['mime'],['image/jpeg','image/png','image/webp'],true)||$info[0]*$info[1]>24000000)finish('Use JPG, PNG or WebP images up to 24 megapixels.');
+            $profile[$k]=['id'=>bin2hex(random_bytes(16)),'mime'=>$info['mime']];
+            $incoming[$k]=$upload['tmp_name'];
+        }
+        $created=[];
+        foreach($incoming as $k=>$source){
+            $path="$dir/".$profile[$k]['id'].'.brand';
+            if(!move_uploaded_file($source,$path)){
+                foreach($created as $old)@unlink($old);
+                finish('Image upload failed. Your previous settings are unchanged.');
+            }
+            $created[]=$path;
+        }
+        $tmp=tempnam($dir,'profile-');$data=json_encode($profile,JSON_THROW_ON_ERROR);
+        if(!$tmp||file_put_contents($tmp,$data)!==strlen($data)||!rename($tmp,"$dir/ministry.profile")){
+            foreach($created as $old)@unlink($old);
+            if($tmp)@unlink($tmp);
+            finish('Could not save ministry settings.');
+        }
+        foreach(['logo','banner'] as $k)if(isset($previous[$k])&&($profile[$k]??null)!==$previous[$k])@unlink("$dir/".$previous[$k]['id'].'.brand');
+        finish('Ministry details saved. Open the homepage to see your changes.',true);
+    }
     if(in_array($action,['publish','draft','schedule'],true)){
         $release=$action==='schedule'?releaseAt():time();
         $type=$_POST['type']??'';$title=trim($_POST['title']??'');$body=trim($_POST['body']??'');
@@ -216,6 +272,8 @@ input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle
 dialog{border:0;border-radius:18px;width:min(94%,620px);color:#112340;padding:22px;overflow-wrap:anywhere}
 dialog::backdrop{background:#0b1629ab}#sample p{white-space:pre-wrap}audio,video,progress{width:100%;max-height:280px;accent-color:#80521c}
 #feedback{color:#80521c;margin:10px 0}button:disabled{opacity:.55}
+#identity{margin-bottom:12px}#brandPreview{padding:20px;border-radius:16px;background:#112340;color:#faf7ef;overflow-wrap:anywhere;margin-bottom:18px}
+#brandPreview p{white-space:pre-line}#logoSample{width:60px;height:60px;object-fit:cover;border-radius:50%}#bannerSample{width:100%;max-height:280px;object-fit:contain}#brandStatus{color:#80521c}
 </style>
 <a href="./">← Apostle Paul Gospel</a><h1>Publishing panel</h1>
 <?php if(isset($_SESSION['message'])){echo '<aside role="status">'.esc($_SESSION['message']).'</aside>';unset($_SESSION['message']);}?>
@@ -246,6 +304,27 @@ try{
 }catch(Throwable $e){$numbers=[];}
 ?>
 <div class="stats"><?php foreach($counts as $name=>$n):?><div><b><?=$n?></b><?=$name?></div><?php endforeach?></div>
+<?php $profile=identity();function fieldValue($key){global $profile;return esc($profile[$key]??'');}?>
+<details class="insights" id="identity"><summary>Ministry identity &amp; contact details</summary>
+<form method="post" enctype="multipart/form-data" id="branding"><?=$hidden?>
+<p>Everything you save here is public. Use ministry contact details and images you have permission to share. Leave a field blank to use the default or hide it.</p>
+<label>Welcome heading<input name="headline" maxlength="100" placeholder="Welcome to Apostle Paul Gospel" value="<?=fieldValue('headline')?>"></label>
+<label>Short welcome message<textarea name="intro" maxlength="250" rows="3"><?=fieldValue('intro')?></textarea></label>
+<?php foreach(['logo'=>'Logo · Square','banner'=>'Homepage banner · Wide landscape'] as $part=>$label):?>
+<label><?=$label?><small>JPG, PNG or WebP · Up to 4 MB</small><input type="file" name="<?=$part?>" accept="image/jpeg,image/png,image/webp"></label>
+<?php if(isset($profile[$part])):?><label><input type="checkbox" name="remove_<?=$part?>"> Remove current <?=$part?></label><?php endif?>
+<?php endforeach?>
+<label>Banner description for screen readers<input name="bannerAlt" maxlength="150" value="<?=fieldValue('bannerAlt')?>"></label>
+<div id="brandPreview"><img id="logoSample" alt="Logo" src="<?=isset($profile['logo'])?'panel.php?identity=logo':'icon.php?size=192'?>"><h2></h2><p></p><img id="bannerSample" alt="Banner" <?=isset($profile['banner'])?'src="panel.php?identity=banner"':'hidden'?>></div>
+<label>About the ministry or biography<textarea name="bio" rows="5" maxlength="2500"><?=fieldValue('bio')?></textarea></label>
+<label>Meeting location and times<textarea name="location" maxlength="250"><?=fieldValue('location')?></textarea></label>
+<label>Public email<input type="email" name="email" maxlength="254" value="<?=fieldValue('email')?>"></label>
+<label>Public phone<input type="tel" name="phone" maxlength="32" value="<?=fieldValue('phone')?>"></label>
+<details><summary>Social media links</summary>
+<?php foreach($channels as $k=>$label):?><label><?=$label?><input name="<?=$k?>" type="url" maxlength="600" placeholder="https://…" value="<?=fieldValue($k)?>"></label><?php endforeach?>
+</details>
+<div id="brandStatus" role="status"></div>
+<button name="action" value="identity">Save ministry details</button></form></details>
 <details class="insights"><summary>Audience activity · Last 7 days</summary>
 <small>Includes today in Lagos. Change compares actions with the previous seven days. A visitor can count more than once.</small>
 <?php if(!$numbers):?><p>No activity data available yet.</p><?php else:?>
@@ -397,6 +476,40 @@ form.onsubmit=e=>{
  };
  req.onerror=req.onabort=()=>{lock(false);feedback.textContent='Connection interrupted. Check Manage posts before retrying.'};
  req.send(data);
+};
+const branding=$('#branding'),brandFields=branding.elements;
+function brandText(){
+ $('#brandPreview h2').textContent=brandFields.headline.value.trim()||'Welcome to Apostle Paul Gospel';
+ $('#brandPreview p').textContent=brandFields.intro.value;
+}
+brandText();branding.addEventListener('input',brandText);
+for(const name of ['logo','banner']){
+ const input=brandFields[name],remove=brandFields['remove_'+name],image=$('#'+name+'Sample'),old=image.getAttribute('src');
+ let url;
+ function change(){
+  if(url)URL.revokeObjectURL(url);
+  const file=input.files[0];
+  input.setCustomValidity(file?.size>4194304?'Choose an image up to 4 MB.':'');
+  if(!input.reportValidity())return;
+  if(file&&remove)remove.checked=false;
+  const src=file?(url=URL.createObjectURL(file)):remove?.checked?(name==='logo'?'icon.php?size=192':null):old;
+  image.hidden=!src;if(src)image.src=src;
+ }
+ input.onchange=change;
+ if(remove)remove.onchange=()=>{if(remove.checked)input.value='';change()};
+}
+branding.addEventListener('invalid',e=>{const details=e.target.closest('details');if(details)details.open=true},true);
+branding.onsubmit=async e=>{
+ e.preventDefault();
+ const btn=branding.querySelector('button'),status=$('#brandStatus'),data=new FormData(branding);
+ data.set('action','identity');btn.disabled=true;status.textContent='Saving…';
+ try{
+  const r=await fetch('panel.php',{method:'POST',headers:{'X-Panel':'upload'},body:data});
+  const result=await r.json();
+  if(result.ok){location.assign('panel.php');return}
+  status.textContent=result.message;
+ }catch{status.textContent='Could not confirm the save. Check your connection and sign-in.'}
+ btn.disabled=false;
 };
 </script>
 <?php endif?></html>
