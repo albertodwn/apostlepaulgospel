@@ -30,12 +30,33 @@ h3{font-size:26px}p{max-width:64ch}footer{border-top:1px solid var(--line);paddi
 @media(max-width:830px){nav{order:3;width:100%;justify-content:space-between}nav button{padding:8px 3px;font-size:13px}header{padding:16px 0 10px}strong{font-size:20px}blockquote{max-width:none}svg{height:155px;width:100%}.hero{padding-bottom:148px}.hero .row{margin-top:20px}.hero button{padding:9px 12px}.grid.topics{grid-template-columns:1fr 1fr}.tile{padding:18px;font-size:22px}h2{font-size:28px}}
 @media(max-width:830px){svg{height:100%;max-height:310px;bottom:-95px;mask-image:linear-gradient(transparent,#000 37%)}}
 article{min-width:0;overflow-wrap:anywhere}article p{white-space:pre-wrap}audio{width:100%}.posts{display:grid;gap:18px;margin:22px 0}.posts article{border-left:4px solid #deb36e}.posts a{display:inline-block}.posts article:first-child{background:#a5813010}footer a{display:inline-block}
-iframe,video{display:block;width:100%;aspect-ratio:16/9;border:none;border-radius:12px;background:#112340;margin:18px 0}
+iframe[hidden]{display:none}iframe,video{display:block;width:100%;aspect-ratio:16/9;border:none;border-radius:12px;background:#112340;margin:18px 0}
 .videoList{max-width:820px;margin:auto}.videoList a{display:inline-block}
 @media(max-width:410px){nav button{font-size:12px;padding-inline:1px}nav{gap:0}}
+#finder{width:100%;padding:12px 16px;font:16px system-ui;border:1px solid var(--line);background:var(--paper);color:inherit;border-radius:14px}
+#matches button{text-align:left;border-radius:10px;display:block;width:100%;margin:8px 0;overflow-wrap:anywhere}
+#matches{max-height:42vh;overflow:auto}#searchBox{margin-bottom:16px}
+.posts img{display:block;max-width:100%;max-height:360px;border-radius:10px;margin-bottom:16px;object-fit:contain}
+.posts summary{color:var(--accent);cursor:pointer;padding:12px 0}
+#dock{position:fixed;bottom:12px;z-index:4;left:50%;transform:translateX(-50%);width:min(94%,590px);padding:10px 14px;background:#112340;color:#fff;border:1px solid #b49258;box-shadow:0 6px 28px #0003;border-radius:18px}
+#dock b{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:#f1c57f;padding-left:8px}
+#dock div{display:flex;align-items:center;gap:8px}#dock audio{min-width:0}#dock button{color:white}
+body:has(#dock:not([hidden])){padding-bottom:132px}
+@media(max-width:830px){
+ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ header{padding-bottom:14px}
+ nav{position:fixed;z-index:5;bottom:0;left:0;background:var(--paper);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:5px 2px calc(6px + env(safe-area-inset-bottom));gap:0}
+ nav button{font-size:clamp(10px,2.9vw,13px);padding:5px 0}
+ nav button:before{display:block;content:'';width:21px;height:21px;background:currentColor;margin:0 auto 5px;mask:var(--icon) center/contain no-repeat}
+ nav button[aria-current=true]{border-radius:14px;background:#d4a55020;border-color:transparent}
+ #dock{bottom:calc(78px + env(safe-area-inset-bottom))}
+ body:has(#dock:not([hidden])){padding-bottom:calc(220px + env(safe-area-inset-bottom))}
+}
 </style>
 <header><strong><span aria-hidden="true" style="display:inline-block;width:15px;height:20px;background:linear-gradient(currentColor,currentColor) center/3px 100% no-repeat,linear-gradient(currentColor,currentColor) 0 30%/100% 3px no-repeat"></span>Apostle Paul Gospel</strong><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
-<main><div id="view"></div><footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
+<main><div id="searchBox"><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
+<div id="dock" hidden><b></b><div><audio controls preload="none"></audio><button aria-label="Close audio" id="stopAudio">×</button></div></div>
+<div id="view"></div><footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
 <template id="land">
 <svg viewBox="0 0 520 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs><radialGradient id="sky" cx=".7" cy=".58" r=".62"><stop stop-color="#ebad66"/><stop offset=".54" stop-color="#405170"/><stop offset="1" stop-color="#112340"/></radialGradient><linearGradient id="fade"><stop stop-color="#112340"/><stop offset=".52" stop-color="#112340" stop-opacity="0"/></linearGradient></defs>
@@ -65,11 +86,44 @@ let page=0,i=0,left=20,playing=false,saved=[];
 try{saved=JSON.parse(localStorage.apgSaved||'[]').filter(n=>Number.isInteger(n)&&readings[n]);document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
 function theme(){mode.textContent=document.body.classList.contains('dark')?'Light':'Dark'}
 theme();mode.onclick=()=>{document.body.classList.toggle('dark');theme();try{localStorage.apgDark=document.body.classList.contains('dark')}catch{}};
-function go(n){if(location.hash.startsWith('#video')||n===4)history.replaceState(null,'',n===4?'#videos':location.href.split('#')[0]);page=n;playing=false;render()}
-function read(n){i=(n+readings.length)%readings.length;left=20;page=0;render()}
+const finder=document.querySelector('#finder'),matches=document.querySelector('#matches');
+const dock=document.querySelector('#dock'),audio=dock.querySelector('audio');
+document.querySelector('#stopAudio').onclick=()=>{audio.pause();audio.removeAttribute('src');audio.load();dock.hidden=true};
+const icons=['M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M5 3H19V21H5ZM8 8H16M8 12H16M8 16H13','M9 18V6L21 3V15M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 15a3 3 0 1 1-6 0a3 3 0 1 1 6 0','M3 4V20M8 4V20M13 4L20 20M2 20H22','M2 4H22V20H2ZM10 8L16 12L10 16Z'];
+function clearSearch(){finder.value='';matches.replaceChildren();finder.blur()}
+function go(n){
+ clearSearch();playing=false;page=n;
+ history.replaceState(null,'','#'+pages[n].toLowerCase());render();scrollTo(0,0);
+}
+function read(n){
+ i=(n+readings.length)%readings.length;left=20;
+ if(page!==0){go(0);return}
+ render()
+}
+function search(){
+ const q=finder.value.trim().toLowerCase();matches.replaceChildren();if(!q)return;
+ function hit(label,action){
+  const result=document.createElement('button');result.textContent=label;result.onclick=action;matches.append(result);
+ }
+ posts.filter(x=>[x.title,x.category,x.type,x.body,x.excerpt].join(' ').toLowerCase().includes(q)).forEach(x=>hit(x.type+' · '+x.title,()=>{
+  go(pages.indexOf(x.type));document.getElementById('post-'+x.id)?.scrollIntoView({block:'start'});
+ }));
+ readings.forEach((r,n)=>{
+  if(r.slice(0,3).join(' ').toLowerCase().includes(q))hit(r[0]+' · '+r[1],()=>{go(0);read(n)});
+  if(r[3]&&r.slice(3).join(' ').toLowerCase().includes(q))hit('Teachings · '+r[3],()=>{go(1);view.querySelectorAll('.grid article')[n].scrollIntoView()});
+ });
+ if(!posts.some(x=>x.type==='Music')&&'god sharpens god'.includes(q))hit('Music · God Sharpens God',()=>go(2));
+ if(!posts.some(x=>x.type==='Books')&&'2nd birth'.includes(q))hit('Books · 2nd Birth',()=>go(3));
+ if(!matches.children.length)matches.textContent='No matches. Try a shorter word or a scripture reference.';
+}
+finder.oninput=search;
 function save(){saved=saved.includes(i)?saved.filter(x=>x!==i):[...saved,i];try{localStorage.apgSaved=JSON.stringify(saved)}catch{}render()}
 function render(){
 nav.innerHTML=pages.map((p,n)=>'<button aria-current="'+(page===n)+'" onclick="go('+n+')">'+p+'</button>').join('');
+Array.from(nav.children).forEach((btn,k)=>{
+ const icon='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'+icons[k]+'" stroke="black" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+ btn.style.setProperty('--icon','url("data:image/svg+xml,'+encodeURIComponent(icon)+'")');
+});
 let [topic,ref,verse]=readings[i];
 const tile=(n,label)=>'<button class="tile" onclick="read('+n+')">'+label+' <span>↗</span></button>';
 if(!page)view.innerHTML=`<div class="hero">${document.querySelector('#land').innerHTML}<small>Scripture &nbsp; / &nbsp; ${topic}</small><blockquote>${verse}</blockquote><b>${ref} · KJV</b>
@@ -83,12 +137,16 @@ if(page===4)view.innerHTML='<section class="videoList"><small>Watch &amp; share<
 showPosts();
 }
 let loaded=false;
-if(/^#videos?$|^#video-[a-f0-9]{32}$/.test(location.hash))page=4;
-window.addEventListener('hashchange',()=>{page=location.hash.startsWith('#video')?4:0;playing=false;render()});
+function route(){
+ if(location.hash.startsWith('#video-'))return 4;
+ return Math.max(0,pages.findIndex(name=>name.toLowerCase()===location.hash.slice(1)));
+}
+page=route();
+window.addEventListener('hashchange',()=>{page=route();playing=false;clearSearch();render()});
 function showPosts(){
  const list=posts.filter(post=>post.type===pages[page]);
  if(page===4){
-   const selected=location.hash.slice(7);
+   const selected=location.hash.startsWith('#video-')?location.hash.slice(7):'';
    const pos=list.findIndex(item=>item.id===selected);
    if(pos>0)list.unshift(list.splice(pos,1)[0]);
    if(document.querySelector('footer p'))document.querySelector('#emptyVideos').textContent='Videos could not load. Refresh to try again.';else if(loaded&&!list.length)document.querySelector('#emptyVideos').textContent='The first video will appear here once published.';
@@ -103,6 +161,12 @@ function showPosts(){
  if(page===0)add(box,'h2','New scripture readings');
  for(const item of list){
    const article=add(box,'article','');
+   article.id='post-'+item.id;article.dataset.category=item.category||'';
+   const cover='panel.php?cover='+encodeURIComponent(item.id);
+   if(item.cover&&page!==4){
+     const image=add(article,'img','');image.alt='';image.loading='lazy';image.src=cover;
+   }
+   if(item.category)add(article,'small',item.category+'  ·  ');
    add(article,'small',new Date(item.date*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}));
    add(article,'h3',item.title);
    if(item.body)add(article,'p',item.body);
@@ -116,9 +180,20 @@ function showPosts(){
        frame.loading='lazy';frame.title=item.title;frame.allowFullscreen=true;
        frame.referrerPolicy='strict-origin-when-cross-origin';
        frame.allow='encrypted-media; picture-in-picture; fullscreen';
-       frame.src='https://www.youtube-nocookie.com/embed/'+item.youtube;
+       const embed='https://www.youtube-nocookie.com/embed/'+item.youtube;
+       frame.hidden=true;
+       const poster=add(article,'button','');
+       poster.style.cssText='display:block;width:100%;border-radius:14px;padding:10px;margin:12px 0';
+       const thumb=add(poster,'img','');thumb.alt='';thumb.loading='lazy';thumb.style.width='100%';
+       thumb.src=item.cover?cover:'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
+       thumb.onerror=()=>thumb.remove();
+       add(poster,'span','▶  Watch video');
+       poster.onclick=()=>{audio.pause();poster.remove();frame.hidden=false;frame.allow+='; autoplay';frame.src=embed+'?autoplay=1'};
+
      }else{
        const player=add(article,'video','');
+       if(item.cover)player.poster=cover;
+       player.onplay=()=>audio.pause();
        player.controls=true;player.playsInline=true;player.preload='metadata';player.src=url;
      }
      const controls=add(article,'div','');controls.className='row';
@@ -139,18 +214,37 @@ function showPosts(){
      }
    }
    if(page===2){
-     const audio=add(article,'audio','');audio.controls=true;audio.preload='none';audio.src=url;
-     audio.setAttribute('aria-label',item.title);
-     audio.onplay=()=>box.querySelectorAll('audio').forEach(other=>{if(other!==audio)other.pause()});
+     const play=add(article,'button','▶  Play track');
+     play.onclick=()=>{
+       if(audio.getAttribute('src')!==url)audio.src=url;
+       dock.hidden=false;dock.querySelector('b').textContent=item.title;
+       audio.play().catch(()=>dock.querySelector('b').textContent='Unable to play · '+item.title);
+     };
+   }
+   if(page===3&&item.excerpt){
+     const details=add(article,'details','');add(details,'summary','Read preview');add(details,'p',item.excerpt);
    }
    if(page===3)add(article,'a','Download PDF ↓').href=url;
+ }
+ const categories=[...new Set(list.map(x=>x.category).filter(Boolean))];
+ if(categories.length&&list.length>1){
+   const filters=document.createElement('div');filters.className='row';
+   const select=add(filters,'select','');select.setAttribute('aria-label','Filter by category');
+   select.style.cssText='font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px;max-width:100%';
+   select.add(new Option('All categories',''));
+   categories.forEach(c=>select.add(new Option(c,c)));
+   select.onchange=()=>box.querySelectorAll('article').forEach(card=>{
+     card.hidden=!!select.value&&card.dataset.category!==select.value;
+     if(card.hidden){card.querySelector('video')?.pause();const frame=card.querySelector('iframe[src]');if(frame)frame.src=frame.src.split('?')[0]}
+   });
+   box.prepend(filters);
  }
  if(page<2)view.querySelector(page?'h1':'.hero').after(box);
  else view.querySelector('article').replaceWith(box);
 }
 if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-store'})
  .then(r=>{if(!r.ok)throw Error();return r.json()})
- .then(data=>{if(Array.isArray(data)){posts=data;loaded=true;showPosts()}})
+ .then(data=>{if(Array.isArray(data)){posts=data;loaded=true;showPosts();search()}})
  .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.textContent='New publications could not load. Refresh to try again.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render()
