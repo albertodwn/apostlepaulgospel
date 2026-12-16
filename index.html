@@ -30,6 +30,9 @@ h3{font-size:26px}p{max-width:64ch}footer{border-top:1px solid var(--line);paddi
 @media(max-width:830px){nav{order:3;width:100%;justify-content:space-between}nav button{padding:8px 3px;font-size:13px}header{padding:16px 0 10px}strong{font-size:20px}blockquote{max-width:none}svg{height:155px;width:100%}.hero{padding-bottom:148px}.hero .row{margin-top:20px}.hero button{padding:9px 12px}.grid.topics{grid-template-columns:1fr 1fr}.tile{padding:18px;font-size:22px}h2{font-size:28px}}
 @media(max-width:830px){svg{height:100%;max-height:310px;bottom:-95px;mask-image:linear-gradient(transparent,#000 37%)}}
 article{min-width:0;overflow-wrap:anywhere}article p{white-space:pre-wrap}audio{width:100%}.posts{display:grid;gap:18px;margin:22px 0}.posts article{border-left:4px solid #deb36e}.posts a{display:inline-block}.posts article:first-child{background:#a5813010}footer a{display:inline-block}
+iframe,video{display:block;width:100%;aspect-ratio:16/9;border:none;border-radius:12px;background:#112340;margin:18px 0}
+.videoList{max-width:820px;margin:auto}.videoList a{display:inline-block}
+@media(max-width:410px){nav button{font-size:12px;padding-inline:1px}nav{gap:0}}
 </style>
 <header><strong><span aria-hidden="true" style="display:inline-block;width:15px;height:20px;background:linear-gradient(currentColor,currentColor) center/3px 100% no-repeat,linear-gradient(currentColor,currentColor) 0 30%/100% 3px no-repeat"></span>Apostle Paul Gospel</strong><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
 <main><div id="view"></div><footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
@@ -56,13 +59,13 @@ const readings=[
 ['Love','Romans 12:15','Rejoice with them that do rejoice, and weep with them that weep.'],
 ['Purpose','1 Thessalonians 5:21','Prove all things; hold fast that which is good.']
 ];
-const pages=['Scripture','Teachings','Music','Books'],nav=document.querySelector('nav'),view=document.querySelector('#view'),mode=document.querySelector('#mode');
+const pages=['Scripture','Teachings','Music','Books','Videos'],nav=document.querySelector('nav'),view=document.querySelector('#view'),mode=document.querySelector('#mode');
 let posts=[];
 let page=0,i=0,left=20,playing=false,saved=[];
 try{saved=JSON.parse(localStorage.apgSaved||'[]').filter(n=>Number.isInteger(n)&&readings[n]);document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
 function theme(){mode.textContent=document.body.classList.contains('dark')?'Light':'Dark'}
 theme();mode.onclick=()=>{document.body.classList.toggle('dark');theme();try{localStorage.apgDark=document.body.classList.contains('dark')}catch{}};
-function go(n){page=n;playing=false;render()}
+function go(n){if(location.hash.startsWith('#video')||n===4)history.replaceState(null,'',n===4?'#videos':location.href.split('#')[0]);page=n;playing=false;render()}
 function read(n){i=(n+readings.length)%readings.length;left=20;page=0;render()}
 function save(){saved=saved.includes(i)?saved.filter(x=>x!==i):[...saved,i];try{localStorage.apgSaved=JSON.stringify(saved)}catch{}render()}
 function render(){
@@ -76,10 +79,21 @@ if(!page)view.innerHTML=`<div class="hero">${document.querySelector('#land').inn
 if(page===1)view.innerHTML='<section><small>Study the letters</small><h1>Teachings</h1><div class="grid">'+readings.slice(0,4).map(([topic,ref,v,title,body],n)=>`<article><small>${topic}</small><h3>${title}</h3><p>${body}</p><button onclick="read(${n})">${ref} ↗</button></article>`).join('')+'</div></section>';
 if(page===2)view.innerHTML='<section><small>Afro-gospel</small><h1>Music</h1><article><small>Song in development</small><h2>God Sharpens God</h2><p>What sound does iron make when it meets iron? A song idea about the way we shape one another, told through Nigerian Pidgin and parables.</p><p>No recording is available yet.</p></article></section>';
 if(page===3)view.innerHTML='<section><small>Reading room</small><h1>Books</h1><article><small>Featured manuscript</small><h2>2nd Birth</h2><p>“Man is born, God is reborn.”</p><p>A collection of reflections on humility and spiritual renewal through parables.</p><a href="https://truthtalker.gumroad.com/l/plkpa" target="_blank" rel="noopener">View Gumroad listing ↗</a></article></section>';
+if(page===4)view.innerHTML='<section class="videoList"><small>Watch &amp; share</small><h1>Videos</h1><article><h3>Gospel videos</h3><p id="emptyVideos">Loading videos…</p></article></section>';
 showPosts();
 }
+let loaded=false;
+if(/^#videos?$|^#video-[a-f0-9]{32}$/.test(location.hash))page=4;
+window.addEventListener('hashchange',()=>{page=location.hash.startsWith('#video')?4:0;playing=false;render()});
 function showPosts(){
  const list=posts.filter(post=>post.type===pages[page]);
+ if(page===4){
+   const selected=location.hash.slice(7);
+   const pos=list.findIndex(item=>item.id===selected);
+   if(pos>0)list.unshift(list.splice(pos,1)[0]);
+   if(document.querySelector('footer p'))document.querySelector('#emptyVideos').textContent='Videos could not load. Refresh to try again.';else if(loaded&&!list.length)document.querySelector('#emptyVideos').textContent='The first video will appear here once published.';
+   if(selected&&pos<0&&loaded){const info=document.createElement('p');info.textContent='This video is unavailable.';view.querySelector('h1').after(info)}
+ }
  if(!list.length)return;
  const box=document.createElement('div');
  box.className='posts';
@@ -93,6 +107,37 @@ function showPosts(){
    add(article,'h3',item.title);
    if(item.body)add(article,'p',item.body);
    const url='panel.php?media='+encodeURIComponent(item.id);
+   if(page===4){
+     const yt=/^[a-zA-Z0-9_-]{11}$/.test(item.youtube||'');
+     const link=new URL(location.pathname,location.origin);
+     link.hash='video-'+item.id;
+     if(yt){
+       const frame=add(article,'iframe','');
+       frame.loading='lazy';frame.title=item.title;frame.allowFullscreen=true;
+       frame.referrerPolicy='strict-origin-when-cross-origin';
+       frame.allow='encrypted-media; picture-in-picture; fullscreen';
+       frame.src='https://www.youtube-nocookie.com/embed/'+item.youtube;
+     }else{
+       const player=add(article,'video','');
+       player.controls=true;player.playsInline=true;player.preload='metadata';player.src=url;
+     }
+     const controls=add(article,'div','');controls.className='row';
+     const share=add(controls,'button','Share');
+     const copy=add(controls,'button','Copy link');
+     copy.onclick=async()=>{
+       try{await navigator.clipboard.writeText(link.href);copy.textContent='Copied ✓'}
+       catch{prompt('Copy video link',link.href)}
+     };
+     share.onclick=async()=>{
+       if(!navigator.share)return copy.click();
+       try{await navigator.share({title:item.title,url:link.href})}
+       catch(err){if(err.name!=='AbortError')copy.click()}
+     };
+     if(yt){
+       const watch=add(controls,'a','YouTube ↗');
+       watch.href='https://youtu.be/'+item.youtube;watch.target='_blank';watch.rel='noopener';
+     }
+   }
    if(page===2){
      const audio=add(article,'audio','');audio.controls=true;audio.preload='none';audio.src=url;
      audio.setAttribute('aria-label',item.title);
@@ -105,8 +150,8 @@ function showPosts(){
 }
 if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-store'})
  .then(r=>{if(!r.ok)throw Error();return r.json()})
- .then(data=>{if(Array.isArray(data)){posts=data;showPosts()}})
- .catch(()=>{const note=document.createElement('p');note.textContent='New publications could not load. Refresh to try again.';document.querySelector('footer').prepend(note)});
+ .then(data=>{if(Array.isArray(data)){posts=data;loaded=true;showPosts()}})
+ .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.textContent='New publications could not load. Refresh to try again.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render()
 </script></html>
