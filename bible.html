@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Holy Bible · Apostle Paul Gospel</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="AP Gospel"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/icon.php?size=180"><title>Holy Bible · Apostle Paul Gospel</title>
 <style>
 *{box-sizing:border-box}body{--paper:#faf8ef;--ink:#142340;--gold:#825719;--line:#dfd7c7;background:var(--paper);color:var(--ink);font:16px system-ui;margin:auto;max-width:740px;padding:0 5vw 60px;padding-inline:min(5vw,32px)}
 .dark{--paper:#101b30;--ink:#fff9ec;--gold:#efc985;--line:#41516a;color-scheme:dark}
@@ -21,8 +21,14 @@ dialog::backdrop{background:#091328aa}textarea{display:block;width:100%;margin:8
 #search{display:flex;gap:8px}input{flex:1;min-width:0;border:1px solid var(--line);padding:10px;background:var(--paper);color:inherit;font:inherit;border-radius:12px}
 #matches a{display:block;line-height:1.6;text-decoration:none;color:inherit;padding:12px 0;border-bottom:1px solid var(--line)}#matches strong{color:var(--gold)}
 #results{margin-top:12px}nav{flex-wrap:wrap}.tools{width:100%;justify-content:flex-start}#speed{max-width:92px;margin-left:auto}.speaking{box-shadow:inset 4px 0 #ca8b32;padding-left:12px}.verse{scroll-margin-top:130px}
+#connection{background:#f2cb87;color:#112340;padding:10px 14px;border-radius:12px;margin:8px 0;font-size:14px}
+#offlinePanel{padding:12px 0;margin:0;border-top:1px solid #b59b7060}
+#offlineTitle{cursor:pointer;color:var(--accent,var(--gold));font-weight:600}
+#offlineStatus{font-size:15px}#saveBible{color:#112340;background:#f2c783}#saveBible[hidden],#removeBible[hidden]{display:none}
 </style>
-<header><a href="./">✝ Apostle Paul Gospel</a><button id="theme">Dark</button></header>
+<header><a href="./">✝ Apostle Paul Gospel</a><button id="theme">Dark</button></header><div id="connection" role="status" hidden></div><details id="offlinePanel"><summary id="offlineTitle">Offline Bible</summary>
+<p id="offlineStatus" role="status">Checking offline storage…</p>
+<button type="button" id="saveBible">Save for offline</button><button type="button" id="removeBible" hidden>Remove download</button></details>
 <p id="loading">Opening the King James Bible…</p>
 <main hidden>
 <small>KING JAMES VERSION</small>
@@ -256,4 +262,4 @@ load().then(data=>{
  $('#loading').hidden=true;$('main').hidden=false;
  window.onhashchange=render;render();
 });
-</script></html>
+</script><script src="/offline.js"></script></html>
