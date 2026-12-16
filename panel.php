@@ -38,7 +38,20 @@ function items(){
 }
 if(isset($_GET['feed'])){
     header('Content-Type: application/json; charset=utf-8');
-    exit(json_encode(array_values(array_filter(items(),fn($x)=>$x['live']))));
+    $feed=array_values(array_filter(items(),fn($x)=>$x['live']));
+    $weekly=[];
+    if($feed&&is_file("$dir/community.sqlite")){
+        try{
+            $db=new PDO('sqlite:'.$dir.'/community.sqlite');
+            $db->exec('PRAGMA query_only=ON');
+            $q=$db->prepare("SELECT post,count(*) FROM marks WHERE kind='like' AND created>=? GROUP BY post");
+            $q->execute([time()-604800]);
+            $weekly=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+        }catch(Throwable $e){$weekly=[];}
+    }
+    foreach($feed as &$entry)$entry['weekLikes']=(int)($weekly[$entry['id']]??0);
+    unset($entry);
+    exit(json_encode($feed));
 }
 if(isset($_GET['cover'])){
     $id=$_GET['cover'];
@@ -132,11 +145,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if(is_file("$dir/$id.data"))unlink("$dir/$id.data");
             finish('Cover upload failed.');
         }
-        $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['date'=>time(),'live'=>$action==='publish'];
+        $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['featured'=>isset($_POST['featured']),'date'=>time(),'live'=>$action==='publish'];
     }elseif($action==='edit'&&validId($_POST['id']??'')){
         $id=$_POST['id'];
         if(!is_file("$dir/$id.json"))finish('Item unavailable.');
         $row=json_decode(file_get_contents("$dir/$id.json"),true);
+        $row['featured']=isset($_POST['featured']);
         foreach(['title'=>400,'body'=>60000,'category'=>160,'excerpt'=>20000] as $key=>$max){
             $value=trim($_POST[$key]??$row[$key]??'');
             if(strlen($value)>$max||!preg_match('//u',$value))finish('Check the length of your text.');
@@ -167,7 +181,7 @@ body{margin:24px auto;padding:0 16px 52px}h1{font-size:clamp(30px,5vw,40px)}asid
 .stats,.pair{display:grid;gap:10px;grid-template-columns:repeat(3,1fr);margin:16px 0}.pair{grid-template-columns:1fr 1fr;margin:0}.stats div{background:#112340;color:white;border-radius:14px;padding:16px 10px;text-align:center;font-size:13px}.stats b{display:block;color:#f1c57f;font:32px Georgia;margin-bottom:4px}
 [hidden]{display:none!important}.alt{background:#faf7ef;color:#112340;border:1px solid #c5b397}
 summary{cursor:pointer;color:#815924;margin:14px 0}section button:last-child{margin-bottom:0}img{max-width:100%;max-height:160px;border-radius:10px}
-</style>
+input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle;margin:6px 6px 8px 0}</style>
 <a href="./">← Apostle Paul Gospel</a><h1>Publishing panel</h1>
 <?php if(isset($_SESSION['message'])){echo '<aside role="status">'.esc($_SESSION['message']).'</aside>';unset($_SESSION['message']);}?>
 <?php if($admin&&isset($_SESSION['viewPost'])):?>
@@ -187,6 +201,8 @@ summary{cursor:pointer;color:#815924;margin:14px 0}section button:last-child{mar
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
 <label>Section<select name="type"><option>Teachings</option><option>Scripture</option><option>Videos</option><option>Music</option><option>Books</option></select></label>
 <label><span id="titleLabel">Title</span><input name="title" maxlength="100" required></label>
+<label><input type="checkbox" name="featured" value="1"> Feature on homepage</label>
+<small>For a featured sermon, choose Teachings or Videos and set the category to Sermon. The newest three appear first.</small>
 <label>Category (optional)<input name="category" maxlength="40" placeholder="Faith, worship, Bible study…"></label>
 <div id="videoFields"><label>Video source<select name="source"><option>YouTube</option><option>MP4</option></select></label>
 <label>YouTube video or Shorts link<input type="url" name="youtube" placeholder="https://youtu.be/…"></label></div>
@@ -207,6 +223,7 @@ summary{cursor:pointer;color:#815924;margin:14px 0}section button:last-child{mar
 <form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=esc($item['id'])?>">
 <details><summary>Edit text</summary>
 <label>Title<input name="title" value="<?=esc($item['title'])?>" maxlength="100"></label>
+<label><input type="checkbox" name="featured" value="1" <?=!empty($item['featured'])?'checked':''?>> Feature on homepage</label>
 <label>Category<input name="category" value="<?=esc($item['category']??'')?>" maxlength="40"></label>
 <label>Text<textarea name="body" rows="6" maxlength="15000"><?=esc($item['body'])?></textarea></label>
 <?php if($item['type']==='Books'):?><label>Preview<textarea name="excerpt" maxlength="5000"><?=esc($item['excerpt']??'')?></textarea></label><?php endif?>
