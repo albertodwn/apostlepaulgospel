@@ -128,7 +128,7 @@ if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
      if(!$story||!person($reply['uid']))back('The post or profile is no longer public.');
      if(queryDb('UPDATE responses SET status=1 WHERE id=? AND status=0',$reply['id'])->rowCount()&&$story['uid']!=$reply['uid'])notifyMember($story['uid'],'A comment was approved on your community post.');
    }else queryDb('DELETE FROM responses WHERE id=?',$reply['id']);
-   back('Comment review saved.');
+   teamLog($action==='allowReply'?'Approved reply':'Removed reply',(string)$reply['id']);back('Comment review saved.');
  }
  if($uid&&!$queue&&$action==='prayer'){
    if(one("SELECT id FROM stories WHERE uid=? AND id=? AND status=1 AND kind='Prayer request'",$uid,$key)){
@@ -172,7 +172,7 @@ if($mode!==''&&$_SERVER['REQUEST_METHOD']==='POST'){
   if($ok)queryDb('UPDATE stories SET status=1 WHERE id=?',$key);
   else queryDb("UPDATE stories SET status=-1,photo=NULL,body='' WHERE id=?",$key);
   notifyMember($s['uid'],$s['kind'].($ok?' approved.':' hidden by a moderator.'));
-  $db->exec('COMMIT');back('Review saved.');
+  $db->exec('COMMIT');teamLog($ok?'Approved submission':'Hid submission',(string)$key);back('Review saved.');
  }
  if(!$uid)back('Sign in to participate.');
  if($action==='submit'){
