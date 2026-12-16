@@ -12,6 +12,19 @@ if (!is_dir($dir) && !@mkdir($dir,0700) && !is_dir($dir)) {
 }
 function esc($s){return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function validId($s){return is_string($s)&&preg_match('/^[a-f0-9]{32}$/D',$s);}
+function youtubeId(string $url): string {
+    $parts=parse_url(trim($url));
+    if(!$parts||strtolower($parts['scheme']??'')!=='https')return '';
+    $host=strtolower($parts['host']??'');
+    $path=trim($parts['path']??'','/');
+    $key='';
+    if($host==='youtu.be')$key=$path;
+    elseif(in_array($host,['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','www.youtube-nocookie.com'],true)){
+        if($path==='watch'){parse_str($parts['query']??'',$params);$key=$params['v']??'';}
+        elseif(preg_match('~^(?:shorts|live|embed)/([^/]+)$~D',$path,$m))$key=$m[1];
+    }
+    return is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{11}$/D',$key)?$key:'';
+}
 function items(){
     global $dir;
     $rows=[];
@@ -33,8 +46,9 @@ if(isset($_GET['media'])){
     $file="$dir/$id.data";
     if(!$row['live']||!is_file($file)){http_response_code(404);exit;}
     $audio=$row['type']==='Music';
-    header($audio?'Content-Type: audio/mpeg':'Content-Type: application/pdf');
-    if(!$audio)header('Content-Disposition: attachment; filename="apostle-paul-gospel-'.$id.'.pdf"');
+    $video=$row['type']==='Videos';
+    header('Content-Type: '.($video?'video/mp4':($audio?'audio/mpeg':'application/pdf')));
+    if(!$audio&&!$video)header('Content-Disposition: attachment; filename="apostle-paul-gospel-'.$id.'.pdf"');
     $size=filesize($file);$start=0;$end=$size-1;
     header('Accept-Ranges: bytes');
     if(preg_match('/^bytes=(\d+)-(\d*)$/',$_SERVER['HTTP_RANGE']??'',$m)){
@@ -67,8 +81,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!$admin){
         $pw=$_POST['password']??'';
         if($first){
-            if(!hash_equals('edf0c30b644f4ec2437c782366d2e4ee95f98419e45e12bf971384e903e12d4c',hash('sha256',trim($_POST['code']??'')))||strlen($pw)<14||strlen($pw)>72)
-                finish('Check the setup code and use a password of 14 to 72 bytes.');
+            if(!hash_equals('2c83d81f4acc611235d94897a4d68cdc774fb070b5f30aea8b9d37c1fa4f3247',hash('sha256',strtolower(trim($_POST['code']??''))))||strlen($pw)<14||strlen($pw)>72)
+                finish('Copy only the current setup code, then enter a password of 14 to 72 bytes.');
             $hash=password_hash($pw,PASSWORD_DEFAULT);
             $f=@fopen($account,'x');
             if(!$f||fwrite($f,$hash)!==strlen($hash))finish('Could not create the administrator account.');
@@ -80,16 +94,21 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }
     if($action==='publish'){
         $type=$_POST['type']??'';$title=trim($_POST['title']??'');$body=trim($_POST['body']??'');
-        if(!in_array($type,['Scripture','Teachings','Music','Books'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
+        if(!in_array($type,['Scripture','Teachings','Music','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
         $id=bin2hex(random_bytes(16));
-        if(in_array($type,['Music','Books'],true)){
+        $youtube='';
+        if($type==='Videos'&&trim($_POST['youtube']??'')!==''){
+            if(($_FILES['asset']['error']??4)!==4)finish('Choose either a YouTube link or an MP4, then try again.');
+            $youtube=youtubeId($_POST['youtube']);
+            if(!$youtube)finish('Paste a full HTTPS YouTube video or Shorts link, including the video ID.');
+        }elseif(in_array($type,['Music','Books','Videos'],true)){
             $u=$_FILES['asset']??[];
             if(($u['error']??1)!==0||!$u['size']||$u['size']>32*1024*1024)finish('Choose a file within the upload limit.');
-            $expected=$type==='Music'?'audio/mpeg':'application/pdf';
-            if((new finfo(FILEINFO_MIME_TYPE))->file($u['tmp_name'])!==$expected)finish('Music requires MP3 and Books requires PDF.');
+            $expected=['Music'=>'audio/mpeg','Books'=>'application/pdf','Videos'=>'video/mp4'][$type];
+            if((new finfo(FILEINFO_MIME_TYPE))->file($u['tmp_name'])!==$expected)finish('Choose an MP3 for Music, a PDF for Books or an MP4 for Videos.');
             if(!move_uploaded_file($u['tmp_name'],"$dir/$id.data"))finish('Could not store the file.');
         }elseif(!$body)finish('Enter the passage or teaching.');
-        $row=compact('id','type','title','body')+['date'=>time(),'live'=>true];
+        $row=compact('id','type','title','body','youtube')+['date'=>time(),'live'=>true];
     }elseif($action==='toggle'&&validId($_POST['id']??'')){
         $id=$_POST['id'];if(!is_file("$dir/$id.json"))finish('Item unavailable.');
         $row=json_decode(file_get_contents("$dir/$id.json"),true);$row['live']=!$row['live'];
@@ -118,10 +137,12 @@ button{background:#112340;color:#fff;border:0;cursor:pointer}a{color:#80521c}asi
 <?php else:?>
 <section><h2>New publication</h2>
 <form method="post" enctype="multipart/form-data"><?=$hidden?>
-<label>Section<select name="type"><option>Teachings</option><option>Scripture</option><option>Music</option><option>Books</option></select></label>
+<label>Section<select name="type"><option>Teachings</option><option>Scripture</option><option>Music</option><option>Books</option><option>Videos</option></select></label>
 <label>Title or scripture reference<input name="title" maxlength="100" required></label>
 <label>Teaching, passage or description<textarea name="body" rows="7" maxlength="15000"></textarea></label>
-<label>Music or books only · MP3 or PDF<input name="asset" type="file" accept=".pdf,.mp3"></label>
+<label>Videos · YouTube link (preferred)<input type="url" name="youtube" placeholder="https://youtu.be/…"></label>
+<small>For a direct video upload, leave the link blank and select one MP4. Use H.264 video with AAC audio for broad playback support.</small>
+<label>Upload MP4, MP3 or PDF<input name="asset" type="file" accept=".pdf,.mp3,.mp4,video/mp4"></label>
 <small>Up to 32 MB. Server upload limit <?=esc(ini_get('upload_max_filesize'))?>, request limit <?=esc(ini_get('post_max_size'))?>. Text sections ignore files.</small>
 <p>Published items are public. Only upload material you have permission to distribute.</p>
 <button name="action" value="publish">Publish now</button></form></section>
