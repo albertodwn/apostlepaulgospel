@@ -4,7 +4,7 @@ ini_set('display_errors','0');
 header('Cache-Control: private, no-store');
 header('X-Content-Type-Options: nosniff');
 $nonce=bin2hex(random_bytes(16));
-header("Content-Security-Policy: script-src 'nonce-$nonce'; media-src 'self'; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: script-src 'nonce-$nonce'; img-src 'self'; media-src 'self'; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('Referrer-Policy: no-referrer');
 umask(0077);
 $dir=dirname(__DIR__).'/.apg-content';
@@ -76,8 +76,10 @@ $post=$posts[$id]??null;
 $self='community.php'.($mod?'?review=1':($post?'?post='.$id:''));
 function back($msg=''){global $self;$_SESSION['notice']=$msg;header('Location: '.$self,true,303);exit;}
 function linkPost($key){return './#post-'.$key;}
+define('APG_COMMUNITY',true);
+require __DIR__.'/social.php';
 $avatars=['☀','✦','♫','✝','♥','☾','❀','♬'];
-if($_SERVER['REQUEST_METHOD']==='POST'){
+if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($csrf,$_POST['csrf']??'')){http_response_code(403);exit('Refresh the page to continue.');}
  $action=$_POST['action']??'';
  function newRecovery($id){
@@ -260,6 +262,13 @@ small{display:block;color:#74572b}article{border-top:1px solid #ded6ca;padding:1
 details{margin:16px 0}summary{padding:8px 0;font-weight:600}
 code{display:block;background:#faf7ef;color:#112340;padding:12px;margin:10px 0;border-radius:8px;user-select:all;font-size:17px}
 button{max-width:100%}.muted{background:#fff;color:#112340}
+input[type=checkbox]{display:inline;width:18px;height:18px;vertical-align:middle}
+.socialNav{justify-content:flex-start;gap:6px;margin:16px 0}
+.socialNav a{font-size:14px;font-weight:600;padding:10px 13px;border:1px solid #d7c7a6;border-radius:24px;text-decoration:none;background:#fff}
+.socialNav a:hover{background:#f5d194;color:#112340}
+.portrait{width:74px;height:74px;object-fit:cover;border-radius:50%;display:block;border:2px solid #deb36e;margin:0 0 10px}
+.scene{width:100%;max-height:520px;object-fit:contain;border-radius:12px;background:#faf7ef}
+@media(max-width:520px){.socialNav a{font-size:13px;text-align:center;flex:auto;padding:11px 8px}section section{padding:12px}input[type=file]{font-size:14px;padding:10px 4px}section label{display:block}}
 </style>
 <nav><a href="./">← Apostle Paul Gospel</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
 <header><small>APOSTLE PAUL GOSPEL</small><h1><?=$mod?'Community dashboard':($post?h($post['title']):'Community')?></h1>
@@ -269,6 +278,7 @@ button{max-width:100%}.muted{background:#fff;color:#112340}
 <section><h2>Save this recovery code</h2><p>Keep this code in your password manager with your username <b>@<?=h($me['handle'])?></b>. It can reset your member password once. It will disappear when you leave this page.</p>
 <code><?=h($_SESSION['newCode'])?></code></section>
 <?php unset($_SESSION['newCode']);endif?>
+<?php socialMenu();if($mode!==''):drawSocial();exit;endif;?>
 <?php if($mod):?>
 <nav><a href="#members">Members</a><a href="#backup">Backups</a><a href="#comments">Comments</a></nav>
 <section id="members"><h2>Community members</h2>
@@ -288,7 +298,7 @@ foreach(array_slice($results,0,20) as $member):?>
 <section id="backup"><h2>Community backups</h2>
 <p><?=is_file($today)?'Today’s snapshot is saved.':'Today’s snapshot is unavailable.'?> The first Community visit each day triggers a snapshot. The server keeps up to seven daily copies.</p>
 <details><summary>Download a fresh database copy</summary>
-<p>Keep this private. It includes member emails, password hashes, discussions, favourites and playlists. It excludes articles, uploads and the administrator account.</p>
+<p>Keep this private. It includes private messages, community images, member emails, password hashes, discussions, favourites and playlists. It excludes publisher articles, publisher uploads and the administrator account.</p>
 <form method="post"><?=$hidden?><label>Administrator password<input type="password" name="current" autocomplete="current-password" required></label><button name="action" value="backup">Download SQLite backup</button></form></details></section>
 <h2 id="comments">Comment moderation</h2>
 
@@ -339,7 +349,7 @@ if(!isset($posts[$note['post']]))continue;$n++;?>
 
 <section><h2><?=h($me['avatar'])?> @<?=h($me['handle'])?></h2>
 <form method="post"><?=$hidden?><label>Avatar <select name="avatar"><?php foreach($avatars as $icon):?><option <?=$me['avatar']===$icon?'selected':''?>><?=$icon?></option><?php endforeach?></select></label> <button name="action" value="avatar">Save avatar</button></form></section>
-<section><h2>Notifications</h2>
+<section id="notifications"><h2>Notifications</h2>
 <?php $n=0;foreach(queryDb('SELECT a.* FROM notes a JOIN notes b ON a.parent=b.id WHERE b.uid=? AND a.uid<>? AND a.status=1 AND b.status=1 AND a.stamp>? ORDER BY a.stamp DESC',$uid,$uid,$me['seen']) as $note):
 if(!isset($posts[$note['post']]))continue;$n++;?>
 <p><a href="?post=<?=$note['post']?>">New reply on <?=h($posts[$note['post']]['title'])?></a></p>
