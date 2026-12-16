@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reading room · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{--paper:#faf7ef;--ink:#142340;--line:#b79b6b70;--gold:#80541b;margin:auto;padding:18px min(4%,32px) 36px;max-width:1050px;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui}
+.dark{--paper:#0c172a;--ink:#fff9ee;--gold:#f1c57f;color-scheme:dark}
+.row,header,nav,form{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+a{color:var(--gold);text-underline-offset:4px}header a:first-child{font:bold 20px Georgia;text-decoration:none}
+h1{font:normal clamp(26px,4vw,38px) Georgia;margin:12px 0;overflow-wrap:anywhere}
+button,input,select,.action{background:var(--paper);border:1px solid var(--line);border-radius:12px;font:inherit;padding:8px 12px;min-height:44px;color:inherit;cursor:pointer;max-width:100%}
+.action{text-decoration:none;display:inline-flex;align-items:center}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],.gold{background:#f1c57f;color:#112340}
+article{margin:16px 0;padding:20px;border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+h2{font:normal 26px Georgia;margin:8px 0}small{color:var(--gold)}
+#stage{margin-top:18px;border-radius:16px;padding:12px;background:#142340;color:#fff8ec;min-width:0}
+#stage button,#stage input,#stage select{background:#203557;color:#fff8ec;border-color:#fff4}
+#stage .gold,#stage button[aria-pressed=true]{background:#f1c57f;color:#112340}
+#viewport{background:#0a1528;overflow:auto;overscroll-behavior:contain;min-height:0;height:min(72dvh,1000px);margin:10px 0;border-radius:6px;display:flex}
+canvas{flex:none;display:block;margin:auto;background:white}
+progress{width:100%;height:8px;accent-color:#f1c57f}
+#number{width:68px;text-align:center;padding:6px;appearance:textfield}
+#number::-webkit-inner-spin-button{appearance:none}
+#marks{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#stage.full,#stage:fullscreen{position:fixed;inset:0;margin:0;z-index:2;border-radius:0;height:100dvh;padding:calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;overflow:auto}
+.full #viewport,#stage:fullscreen #viewport{flex:1;min-height:120px;height:auto}
+body:has(.full){overflow:hidden}
+@media(max-width:540px){#stage{margin-inline:-3vw;padding:8px}#stage button,#stage select{font-size:14px;padding:7px 9px}#stage input{width:50px}form,nav,.row{gap:5px}#viewport{height:62dvh}#stage.full{margin:0}}
+</style>
+<header><a href="./#books">← Books</a><a href="reader.html">Reading room</a></header>
+<h1>Reading room</h1>
+<div class="row"><a id="pdf" class="action" hidden>Download PDF ↓</a><small id="percent"></small></div>
+<p id="status" role="status">Opening the reading room…</p>
+<div id="shelf"></div>
+<div id="stage" hidden>
+<div class="row"><button id="bookmark" aria-pressed="false">Bookmark</button>
+<select id="zoom" aria-label="Page zoom"><option value="fit">Fit page</option><option value="1" selected>Fit width</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select>
+<button id="full">Full screen</button></div>
+<div id="viewport" tabindex="0" aria-label="Book page"></div>
+<progress aria-label="Reading progress"></progress>
+<nav><button id="prev" aria-label="Previous page">← Prev</button>
+<form><input type="number" min="1" id="number" inputmode="numeric" required aria-label="Page number"><span id="pages"></span><button class="gold">Go</button></form>
+<button id="next" aria-label="Next page">Next →</button></nav>
+<div id="feedback" role="status"></div>
+</div>
+<div id="saved" hidden><h2>Bookmarks</h2><div id="marks"></div>
+<details><summary>Page text</summary><p id="text"></p></details>
+<p>Progress and bookmarks stay in this browser. Clearing site data removes them.</p></div>
+<script type="module">
+const $=s=>document.querySelector(s),stage=$('#stage'),port=$('#viewport'),status=$('#status'),number=$('#number'),id=new URLSearchParams(location.search).get('book');
+let doc,state,page=1,seq=0,task,warning='',displayed=0;
+try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
+function read(key){
+ try{
+  const s=JSON.parse(localStorage.getItem('apgBook:'+key));
+  if(s&&Number.isInteger(s.page)&&Array.isArray(s.marks))return s;
+ }catch{}
+ return {page:1,marks:[]};
+}
+function save(){
+ try{localStorage.setItem('apgBook:'+id,JSON.stringify(state))}catch{warning='Browser storage is unavailable. Progress will last until you leave.'}
+ $('#feedback').textContent=warning;
+}
+function marks(){
+ const yes=state.marks.includes(page);
+ $('#bookmark').textContent=yes?'★ Saved':'Bookmark';
+ $('#bookmark').setAttribute('aria-pressed',yes);
+ const box=$('#marks');box.textContent=state.marks.length?'':'Tap Bookmark to save this page.';
+ for(const n of state.marks){
+  const b=document.createElement('button');b.textContent='Page '+n;b.onclick=()=>{show(n);stage.scrollIntoView({block:'nearest'})};box.append(b);
+ }
+}
+async function show(n,resize=false){
+ if(!doc||!Number.isInteger(n)||n<1||n>doc.numPages)return;
+ page=n;const token=++seq;task?.cancel();
+ if(!resize)number.value=n;$('#prev').disabled=n===1;$('#next').disabled=n===doc.numPages;
+ $('#bookmark').disabled=true;$('#feedback').textContent='Loading page '+n+'…';
+ try{
+  const pdfPage=await doc.getPage(n);
+  if(token!==seq)return;
+  const initial=pdfPage.getViewport({scale:1}),width=port.clientWidth-2,height=port.clientHeight-2;
+  const zoom=$('#zoom').value;
+  const scale=zoom==='fit'?Math.min(width/initial.width,height/initial.height):width/initial.width*Number(zoom);
+  const view=pdfPage.getViewport({scale});
+  const density=Math.min(devicePixelRatio||1,2,Math.sqrt(8000000/(view.width*view.height)),8192/Math.max(view.width,view.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.ceil(view.width*density);canvas.height=Math.ceil(view.height*density);
+  canvas.style.width=view.width+'px';canvas.style.height=view.height+'px';canvas.setAttribute('aria-label','Page '+n);
+  task=pdfPage.render({canvasContext:canvas.getContext('2d'),viewport:view,transform:[density,0,0,density,0,0]});
+  await task.promise;if(token!==seq)return;
+  port.replaceChildren(canvas);if(!resize||displayed!==n)port.scrollTo(0,0);
+  displayed=n;state.page=n;state.total=doc.numPages;
+  $('progress').value=n;$('#percent').textContent='Page '+n+' of '+doc.numPages+' · '+Math.round(n/doc.numPages*100)+'%';
+  $('#bookmark').disabled=false;marks();save();
+  $('#text').textContent='Loading text…';
+  pdfPage.getTextContent().then(content=>{
+   if(token===seq)$('#text').textContent=content.items.map(x=>x.str).join(' ').trim()||'No embedded text on this page.';
+  }).catch(()=>{if(token===seq)$('#text').textContent='Text unavailable.'});
+ }catch{
+  if(token===seq){port.replaceChildren();$('#feedback').textContent='Unable to show this page. Try a smaller zoom or download the PDF.'}
+ }
+}
+$('#bookmark').onclick=()=>{
+ if(state.marks.includes(page))state.marks=state.marks.filter(x=>x!==page);
+ else state.marks.push(page);
+ state.marks.sort((a,b)=>a-b);marks();save();
+};
+$('#prev').onclick=()=>show(page-1);$('#next').onclick=()=>show(page+1);
+$('form').onsubmit=e=>{e.preventDefault();show(Number(number.value));number.blur()};
+$('#zoom').onchange=()=>show(page);
+function focusMode(active){
+ stage.classList.toggle('full',active);
+ $('#full').textContent=active?'Exit':'Full screen';
+}
+$('#full').onclick=async()=>{
+ if(stage.classList.contains('full')){
+  if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
+  focusMode(false);
+ }else{
+  focusMode(true);
+  if(stage.requestFullscreen)try{await stage.requestFullscreen()}catch{}
+ }
+};
+document.addEventListener('fullscreenchange',()=>focusMode(!!document.fullscreenElement));
+document.addEventListener('keydown',e=>{
+ if(!doc||e.target.matches('input,select'))return;
+ if(e.key==='Escape')focusMode(false);
+ if(e.key==='ArrowLeft')show(page-1);
+ if(e.key==='ArrowRight')show(page+1);
+});
+let timer;
+new ResizeObserver(()=>{if(doc&&!stage.hidden){clearTimeout(timer);timer=setTimeout(()=>show(page,true),150)}}).observe(port);
+function download(a,b){
+ a.href='panel.php?media='+encodeURIComponent(b.id);
+ a.onclick=()=>{fetch('ministry.php?metric=pdf',{method:'POST',headers:{'X-APG':'1'},keepalive:true}).catch(()=>{})};
+}
+async function start(){
+ const r=await fetch('panel.php?feed=1',{cache:'no-store'});
+ if(!r.ok)throw Error();
+ const books=(await r.json()).filter(b=>b.type==='Books');
+ const book=books.find(b=>b.id===id);
+ if(!book){
+  status.textContent=id?'This book is unavailable.':books.length?'Choose a book to read.':'Published PDFs will appear here. Meanwhile, explore the Bible or a reading plan.';
+  if(!books.length)$('#shelf').innerHTML='<div class="row"><a class="action gold" href="bible.html">Read the Bible</a><a href="journey.html#plans">Reading plans ↗</a></div>';
+  for(const b of books){
+   const card=document.createElement('article'),s=read(b.id);
+   const title=document.createElement('h2');title.textContent=b.title;
+   const links=document.createElement('div');links.className='row';
+   const open=document.createElement('a');open.className='action gold';open.href='?book='+encodeURIComponent(b.id);
+   open.textContent=s.total?'Continue · Page '+s.page+' of '+s.total:'Read book';
+   const file=document.createElement('a');file.textContent='Download PDF ↓';download(file,b);
+   links.append(open,file);card.append(title,links);$('#shelf').append(card);
+  }
+  return;
+ }
+ $('h1').textContent=book.title;document.title=book.title+' · Reading room';
+ download($('#pdf'),book);$('#pdf').hidden=false;
+ status.textContent='Opening PDF…';
+ const engine=await import('./pdf-engine.php?v=4.10.38&main=1');
+ engine.GlobalWorkerOptions.workerSrc='./pdf-engine.php?v=4.10.38&worker=1';
+ const loading=engine.getDocument({url:$('#pdf').href,isEvalSupported:false});
+ doc=await loading.promise;state=read(id);
+ state.marks=state.marks.filter(n=>Number.isInteger(n)&&n>=1&&n<=doc.numPages);
+ number.max=doc.numPages;$('#pages').textContent='/ '+doc.numPages;$('progress').max=doc.numPages;
+ stage.hidden=$('#saved').hidden=false;status.hidden=true;
+ show(Math.min(doc.numPages,Math.max(1,state.page)));
+}
+start().catch(()=>{status.textContent=$('#pdf').hidden?'Could not load books. Check your connection and reload.':'This PDF could not open here. Download it to read on your device.'});
+</script></html>
