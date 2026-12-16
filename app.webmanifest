@@ -1,20 +1,43 @@
 {
- "id":"/",
- "name":"Apostle Paul Gospel",
- "short_name":"AP Gospel",
- "description":"Read scripture, listen to music and join the community.",
- "start_url":"/",
- "scope":"/",
- "display":"standalone",
- "theme_color":"#112340",
- "background_color":"#faf7ef",
- "icons":[
-  {"src":"/icon.php?size=192","sizes":"192x192","type":"image/png","purpose":"any maskable"},
-  {"src":"/icon.php?size=512","sizes":"512x512","type":"image/png","purpose":"any maskable"}
- ],
- "shortcuts":[
-   {"name":"Community feed","url":"/community.php?social=feed"},
-   {"name":"Music","url":"/#music"},
-   {"name":"Videos","url":"/#videos"}
- ]
+  "id": "/",
+  "name": "Apostle Paul Gospel",
+  "short_name": "AP Gospel",
+  "description": "Read scripture, listen to music and join the community.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#112340",
+  "background_color": "#112340",
+  "icons": [
+    {
+      "src": "/icon.php?size=192",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.php?size=512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Bible",
+      "url": "/bible.html"
+    },
+    {
+      "name": "Daily walk",
+      "url": "/journey.html"
+    },
+    {
+      "name": "Community feed",
+      "url": "/community.php?social=feed"
+    },
+    {
+      "name": "Music",
+      "url": "/#music"
+    }
+  ]
 }
