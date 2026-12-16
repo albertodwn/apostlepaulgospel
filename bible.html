@@ -18,14 +18,25 @@ details{margin:20px 0}#list a{display:block;padding:12px 0;border-bottom:1px sol
 dialog{background:var(--paper);color:var(--ink);border:0;border-radius:20px;padding:22px;width:min(94%,480px)}
 dialog::backdrop{background:#091328aa}textarea{display:block;width:100%;margin:8px 0 16px;cursor:text}
 #quote{font:19px/1.5 Georgia;max-height:22vh;overflow:auto}footer{margin-top:32px}
+#search{display:flex;gap:8px}input{flex:1;min-width:0;border:1px solid var(--line);padding:10px;background:var(--paper);color:inherit;font:inherit;border-radius:12px}
+#matches a{display:block;line-height:1.6;text-decoration:none;color:inherit;padding:12px 0;border-bottom:1px solid var(--line)}#matches strong{color:var(--gold)}
+#results{margin-top:12px}nav{flex-wrap:wrap}.tools{width:100%;justify-content:flex-start}#speed{max-width:92px;margin-left:auto}.speaking{box-shadow:inset 4px 0 #ca8b32;padding-left:12px}.verse{scroll-margin-top:130px}
 </style>
 <header><a href="./">✝ Apostle Paul Gospel</a><button id="theme">Dark</button></header>
 <p id="loading">Opening the King James Bible…</p>
 <main hidden>
 <small>KING JAMES VERSION</small>
 <h1>Holy Bible</h1>
+<form id="search"><input aria-label="Search Scripture" type="search" required maxlength="120" placeholder="Search words or John 3:16"><button class="primary">Search</button></form>
+<section id="results" hidden><div class="row"><strong role="status" id="count"></strong><button id="closeResults">Close</button></div><div id="matches"></div><button id="more">Show more</button></section>
+<div class="row tools"><button id="listen">▶ Listen</button><button hidden id="pause">Pause</button><select id="speed" aria-label="Reading speed"><option value=".8">0.8×</option><option selected value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></div>
+<div role="status" id="audioStatus"></div>
+<details id="sync"><summary id="place">Study notes · This device</summary>
+<p>Device notes stay in this browser. Anyone using it can see them. Open your account to save notes, bookmarks and highlights on the ministry server and access them on another device. Account notes are separate from device notes.</p>
+<div class="row"><a href="community.php">Member sign-in</a><button id="connect">Open my account</button><button id="local" hidden>Use this device</button><button id="copyNotes" hidden>Copy missing device verses</button></div>
+<p id="syncStatus" role="status"></p></details>
 <details id="library"><summary>My bookmarks, highlights and notes</summary>
-<p>Saved in this browser only. Anyone using this browser can see them. Clearing site data removes them.</p><div id="list"></div></details>
+<p>Open a saved verse to view or change it.</p><div id="list"></div></details>
 <nav><button id="prev" aria-label="Previous chapter">←</button><select id="book" aria-label="Book"></select><select id="chapter" aria-label="Chapter"></select><button id="next" aria-label="Next chapter">→</button></nav>
 <h2 id="heading"></h2>Tap a verse to highlight, bookmark or write a note.
 <article></article><div class="row"><button id="back">← Previous</button><button class="primary" id="forward">Next chapter →</button></div>
@@ -74,6 +85,7 @@ $('#next').onclick=$('#forward').onclick=()=>move(1);
 book.onchange=()=>go(book.selectedIndex,1);
 chapter.onchange=()=>go(b,+chapter.value);
 function render(){
+ stopAudio();
  let [name,n,v]=(location.hash.slice(1)||last).split('-');
  b=books.findIndex((x,i)=>slug(i)===name);
  if(b<0)b=42;
@@ -110,6 +122,7 @@ function draw(){
 }
 function reference(id){return id.replaceAll('_',' ').replace('-',' ').replace('-',':')}
 function edit(id,text){
+ if(busy)return;stopAudio();
  key=id;const r=records[id]||{};
  $('#ref').textContent=reference(id);$('#quote').textContent=text;
  note.value=r.note||'';$('#error').textContent='';$('#remove').hidden=!records[id];
@@ -118,17 +131,125 @@ function edit(id,text){
 }
 for(const s of marks)$(s).onclick=()=>$(s).setAttribute('aria-pressed',$(s).getAttribute('aria-pressed')!=='true');
 $('#cancel').onclick=()=>dialog.close();
-function save(clear){
+async function save(clear){
+ if(busy)return;
  const [h,bm]=marks.map(s=>$(s).getAttribute('aria-pressed')==='true');
  const updated={...records};
  if(clear||!(h||bm||note.value.trim()))delete updated[key];
  else updated[key]={h,b:bm,note:note.value.trim()};
- try{localStorage.apgStudy=JSON.stringify(updated)}catch{$('#error').textContent='Could not save. Check browser storage.';return}
+ try{await persist(updated)}catch(e){$('#error').textContent=e.message;return}
  records=updated;dialog.close();draw();
  document.getElementById('v'+key.split('-')[2]).focus({preventScroll:true});
 }
 $('#save').onclick=()=>save(false);
 $('#remove').onclick=()=>{if(confirm('Remove the note, highlight and bookmark for this verse?'))save(true)};
+let account=null,busy=false;
+const endpoint='community.php?study=1',statusBox=$('#syncStatus');
+function mode(){
+ $('#place').textContent='Study notes · '+(account?'@'+account.handle:'This device');
+ $('#local').hidden=$('#copyNotes').hidden=!account;
+ $('#connect').textContent=account?'Refresh account':'Open my account';
+ draw();
+}
+function device(){
+ account=null;records={};
+ try{records=JSON.parse(localStorage.apgStudy||'{}')}catch{}
+ statusBox.textContent='Using device notes.';mode();
+}
+$('#local').onclick=()=>{if(!busy)device()};
+$('#connect').onclick=async()=>{
+ if(busy)return;
+ busy=true;statusBox.textContent='Opening…';
+ try{
+  const res=await fetch(endpoint,{cache:'no-store'});
+  if(!res.ok)throw Error();
+  const data=await res.json();
+  if(dialog.open)dialog.close();
+  account=data;records=data.items;mode();
+  statusBox.textContent='Saving to @'+data.handle+'. Refresh to load changes from another device.';
+ }catch{device();statusBox.textContent='Check your connection and sign in to Community, then open your account here.'}
+ finally{busy=false}
+};
+async function persist(updated){
+ if(busy)throw Error('Please wait for the current request.');
+ if(!account){
+  try{localStorage.apgStudy=JSON.stringify(updated)}catch{throw Error('Check browser storage.')}
+  return;
+ }
+ busy=true;
+ try{
+  const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Study':account.csrf},body:JSON.stringify({uid:account.uid,rev:account.rev,items:updated})});
+  if(res.status===409)throw Error('Another device saved changes. Copy any unsaved text, refresh your account and try again.');
+  if(res.status===413)throw Error('Your account notebook is full.');
+  if(!res.ok)throw Error('Could not save. Check your sign-in and reopen your account.');
+  account.rev=(await res.json()).rev;
+  statusBox.textContent='Saved to @'+account.handle+'.';
+ }finally{busy=false}
+}
+$('#copyNotes').onclick=async()=>{
+ if(busy||!account||!confirm('Copy device notes, highlights and bookmarks to @'+account.handle+'? Existing account verses will be kept.'))return;
+ try{
+  const merged={...JSON.parse(localStorage.apgStudy||'{}'),...records};
+  await persist(merged);records=merged;draw();
+ }catch(e){statusBox.textContent=e.message}
+};
+window.addEventListener('pagehide',()=>{stopAudio();if(account){dialog.close();device()}});
+let hits=[],offset=0;
+$('#search').onsubmit=e=>{
+ e.preventDefault();
+ const term=$('#search input').value.trim().replace(/\s+/g,' ').toLowerCase();
+ if(!term)return;
+ const ref=term.match(/^(.+) (\d+)(?::(\d+))?$/);
+ hits=[];offset=0;
+ books.forEach((book,i)=>book.chapters.forEach((chapter,j)=>{
+  if(ref&&(book.name.toLowerCase()!==ref[1]||j+1!==+ref[2]))return;
+  chapter.forEach((text,k)=>{
+   if(ref?k+1===+(ref[3]||1):text.toLowerCase().includes(term))hits.push([i,j+1,k+1,text]);
+  });
+ }));
+ $('#matches').replaceChildren();$('#results').hidden=false;
+ $('#count').textContent=hits.length?hits.length+' found':'No matches. Try another phrase.';
+ showHits();
+};
+function showHits(){
+ for(const [i,n,v,text] of hits.slice(offset,offset+20)){
+  const a=document.createElement('a');a.href='#'+slug(i)+'-'+n+'-'+v;
+  const label=document.createElement('strong');label.textContent=books[i].name+' '+n+':'+v;
+  a.append(label,' · '+text);a.onclick=e=>{e.preventDefault();$('#results').hidden=true;go(i,n,v)};
+  $('#matches').append(a);
+ }
+ offset+=20;$('#more').hidden=offset>=hits.length;
+}
+$('#more').onclick=showHits;$('#closeResults').onclick=()=>$('#results').hidden=true;
+let run=0,reading=false,paused=false,line=0,voice;
+const synth=window.speechSynthesis;
+function stopAudio(){
+ run++;if(reading)synth.cancel();reading=paused=false;
+ $('#listen').textContent='▶ Listen';$('#pause').hidden=true;$('#audioStatus').textContent='';
+ document.querySelector('.speaking')?.classList.remove('speaking');
+}
+function speak(){
+ const text=books[b].chapters[c-1][line];
+ if(!text){stopAudio();return}
+ const id=++run;
+ document.querySelector('.speaking')?.classList.remove('speaking');
+ const verse=document.getElementById('v'+(line+1));verse.classList.add('speaking');
+ if(verse.getBoundingClientRect().bottom>innerHeight||verse.getBoundingClientRect().top<130)verse.scrollIntoView({block:'center'});
+ voice=new SpeechSynthesisUtterance(text);voice.lang='en-US';voice.rate=+$('#speed').value;
+ voice.onend=()=>{if(run===id){line++;speak()}};
+ voice.onerror=()=>{if(run===id){stopAudio();$('#audioStatus').textContent='Voice unavailable. Check your device’s English speech settings.'}};
+ synth.speak(voice);
+}
+$('#listen').onclick=()=>{
+ if(reading)return stopAudio();
+ if(!synth||!window.SpeechSynthesisUtterance){$('#audioStatus').textContent='Read-aloud is unavailable in this browser.';return}
+ reading=true;line=0;$('#audioStatus').textContent='';$('#listen').textContent='Stop';$('#pause').hidden=false;$('#pause').textContent='Pause';speak();
+};
+$('#pause').onclick=()=>{
+ paused=!paused;$('#pause').textContent=paused?'Resume':'Pause';
+ if(paused){run++;synth.cancel()}else speak();
+};
+$('nav').append($('.tools'));
 load().then(data=>{
  if(!data){$('#loading').innerHTML='Unable to load the Bible. Check your connection and <a href="">try again</a>.';return}
  books=data;books.forEach(x=>book.add(new Option(x.name)));
