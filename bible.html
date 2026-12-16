@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holy Bible · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}body{--paper:#faf8ef;--ink:#142340;--gold:#825719;--line:#dfd7c7;background:var(--paper);color:var(--ink);font:16px system-ui;margin:auto;max-width:740px;padding:0 5vw 60px;padding-inline:min(5vw,32px)}
+.dark{--paper:#101b30;--ink:#fff9ec;--gold:#efc985;--line:#41516a;color-scheme:dark}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{padding:22px 0}a,summary{color:var(--gold);cursor:pointer}header a{font:bold 19px Georgia;text-decoration:none}
+h1,h2{font:normal 36px Georgia;margin:12px 0}h2{font-size:26px}
+button,select,textarea{font:inherit;border:1px solid var(--line);background:var(--paper);color:inherit;border-radius:12px;padding:10px;min-height:44px;cursor:pointer}
+nav{position:sticky;top:0;background:var(--paper);padding:10px 0;border-block:1px solid var(--line);flex-wrap:nowrap}
+select{min-width:0;flex:1}#chapter{flex:0 0 84px}button:disabled{opacity:.4}
+.primary,[aria-pressed=true]{background:#f4cd88;color:#142340;border-color:transparent}
+small,sup{color:var(--gold);font:bold 13px system-ui}small{letter-spacing:.14em}
+.verse{display:block;text-align:left;font:21px/1.6 Georgia;width:100%;padding:7px 5px;border:0;scroll-margin-top:90px}
+.verse:hover,.verse:target{outline:1px solid var(--gold)}sup{margin-right:10px}
+.mark{background:#ffe5a6;color:#142340}.mark sup{color:#70490c}
+details{margin:20px 0}#list a{display:block;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+dialog{background:var(--paper);color:var(--ink);border:0;border-radius:20px;padding:22px;width:min(94%,480px)}
+dialog::backdrop{background:#091328aa}textarea{display:block;width:100%;margin:8px 0 16px;cursor:text}
+#quote{font:19px/1.5 Georgia;max-height:22vh;overflow:auto}footer{margin-top:32px}
+</style>
+<header><a href="./">✝ Apostle Paul Gospel</a><button id="theme">Dark</button></header>
+<p id="loading">Opening the King James Bible…</p>
+<main hidden>
+<small>KING JAMES VERSION</small>
+<h1>Holy Bible</h1>
+<details id="library"><summary>My bookmarks, highlights and notes</summary>
+<p>Saved in this browser only. Anyone using this browser can see them. Clearing site data removes them.</p><div id="list"></div></details>
+<nav><button id="prev" aria-label="Previous chapter">←</button><select id="book" aria-label="Book"></select><select id="chapter" aria-label="Chapter"></select><button id="next" aria-label="Next chapter">→</button></nav>
+<h2 id="heading"></h2>Tap a verse to highlight, bookmark or write a note.
+<article></article><div class="row"><button id="back">← Previous</button><button class="primary" id="forward">Next chapter →</button></div>
+</main>
+<footer><a href="https://github.com/thiagobodruk/bible">KJV text source</a></footer>
+<dialog aria-labelledby="ref"><div class="row"><h2 id="ref"></h2><button id="cancel">Cancel</button></div>
+<p id="quote"></p><div class="row"><button id="highlight">Highlight</button><button id="bookmark">Bookmark</button></div>
+<p><label>Personal note<textarea rows="4" maxlength="5000"></textarea></label></p>
+<p id="error" role="alert"></p><div class="row"><button id="remove">Clear all for verse</button><button class="primary" id="save">Save</button></div></dialog>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),book=$('#book'),chapter=$('#chapter'),dialog=$('dialog'),note=$('textarea'),marks=['#highlight','#bookmark'];
+let books,b,c,key,records={},last='John-1';
+try{
+ document.body.classList.toggle('dark',localStorage.apgDark==='true');
+ last=localStorage.apgChapter||last;
+ records=JSON.parse(localStorage.apgStudy||'{}');
+}catch{}
+function theme(){$('#theme').textContent=document.body.classList.contains('dark')?'Light':'Dark'}
+theme();
+$('#theme').onclick=()=>{document.body.classList.toggle('dark');theme();try{localStorage.apgDark=document.body.classList.contains('dark')}catch{}};
+async function load(){
+ const rev='4df01c77a3d91e261db756e9230a77ad0f0bb582';
+ for(const base of ['', 'https://cdn.jsdelivr.net/gh/thiagobodruk/bible@','https://raw.githubusercontent.com/thiagobodruk/bible/']){
+  try{
+   const response=await fetch(base?base+rev+'/json/en_kjv.json':'kjv.php',{cache:'force-cache',signal:AbortSignal.timeout(25000)});
+   if(!response.ok)continue;
+   const data=await response.json();
+   if(data.length===66&&data[65].chapters[21].length===21)return data;
+  }catch{}
+ }
+}
+const slug=i=>books[i].name.replaceAll(' ','_');
+function go(i,n,v){
+ const hash='#'+slug(i)+'-'+n+(v?'-'+v:'');
+ if(location.hash===hash)render();else location.hash=hash;
+}
+function move(step){
+ let i=b,n=c+step;
+ if(n<1)n=books[--i].chapters.length;
+ else if(n>books[i].chapters.length){i++;n=1}
+ go(i,n);
+}
+$('#prev').onclick=$('#back').onclick=()=>move(-1);
+$('#next').onclick=$('#forward').onclick=()=>move(1);
+book.onchange=()=>go(book.selectedIndex,1);
+chapter.onchange=()=>go(b,+chapter.value);
+function render(){
+ let [name,n,v]=(location.hash.slice(1)||last).split('-');
+ b=books.findIndex((x,i)=>slug(i)===name);
+ if(b<0)b=42;
+ const chapters=books[b].chapters;
+ c=Number.isInteger(+n)&&+n>0&&+n<=chapters.length?+n:1;
+ book.selectedIndex=b;
+ chapter.replaceChildren(...chapters.map((_,i)=>new Option(i+1,i+1)));
+ chapter.value=c;
+ $('#heading').textContent=books[b].name+' '+c;
+ $('#prev').disabled=$('#back').disabled=b===0&&c===1;
+ $('#next').disabled=$('#forward').disabled=b===65&&c===22;
+ last=slug(b)+'-'+c;
+ try{localStorage.apgChapter=last}catch{}
+ $('#library').open=false;
+ draw();
+ const target=document.getElementById('v'+v);
+ if(target){target.scrollIntoView({block:'center'});target.focus({preventScroll:true})}else scrollTo(0,0);
+}
+function draw(){
+ const article=$('article');article.replaceChildren();
+ books[b].chapters[c-1].forEach((text,i)=>{
+  const id=last+'-'+(i+1),r=records[id]||{},btn=document.createElement('button'),num=document.createElement('sup');
+  btn.className='verse'+(r.h?' mark':'');btn.id='v'+(i+1);
+  num.textContent=(i+1)+(r.b?' ★':'')+(r.note?' ✎':'');
+  btn.append(num,text);btn.onclick=()=>edit(id,text);article.append(btn);
+ });
+ const list=$('#list');list.textContent=Object.keys(records).length?'':'No saved verses yet.';
+ for(const [id,r] of Object.entries(records)){
+  const a=document.createElement('a');a.href='#'+id;
+  a.textContent=reference(id)+(r.b?' ★':'')+(r.h?' · Highlighted':'')+(r.note?' — '+r.note:'');
+  a.onclick=e=>{e.preventDefault();$('#library').open=false;if(location.hash===a.hash)render();else location.hash=a.hash};
+  list.append(a);
+ }
+}
+function reference(id){return id.replaceAll('_',' ').replace('-',' ').replace('-',':')}
+function edit(id,text){
+ key=id;const r=records[id]||{};
+ $('#ref').textContent=reference(id);$('#quote').textContent=text;
+ note.value=r.note||'';$('#error').textContent='';$('#remove').hidden=!records[id];
+ marks.forEach((s,i)=>$(s).setAttribute('aria-pressed',!!(i?r.b:r.h)));
+ dialog.showModal();
+}
+for(const s of marks)$(s).onclick=()=>$(s).setAttribute('aria-pressed',$(s).getAttribute('aria-pressed')!=='true');
+$('#cancel').onclick=()=>dialog.close();
+function save(clear){
+ const [h,bm]=marks.map(s=>$(s).getAttribute('aria-pressed')==='true');
+ const updated={...records};
+ if(clear||!(h||bm||note.value.trim()))delete updated[key];
+ else updated[key]={h,b:bm,note:note.value.trim()};
+ try{localStorage.apgStudy=JSON.stringify(updated)}catch{$('#error').textContent='Could not save. Check browser storage.';return}
+ records=updated;dialog.close();draw();
+ document.getElementById('v'+key.split('-')[2]).focus({preventScroll:true});
+}
+$('#save').onclick=()=>save(false);
+$('#remove').onclick=()=>{if(confirm('Remove the note, highlight and bookmark for this verse?'))save(true)};
+load().then(data=>{
+ if(!data){$('#loading').innerHTML='Unable to load the Bible. Check your connection and <a href="">try again</a>.';return}
+ books=data;books.forEach(x=>book.add(new Option(x.name)));
+ $('#loading').hidden=true;$('main').hidden=false;
+ window.onhashchange=render;render();
+});
+</script></html>
