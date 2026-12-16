@@ -196,7 +196,7 @@ input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle
 <?php else:?>
 <?php $all=items();$count=count(array_filter($all,fn($item)=>$item['live']));?>
 <div class="stats"><div><b><?=count($all)?></b>Total posts</div><div><b><?=$count?></b>Published</div><div><b><?=count($all)-$count?></b>Private</div></div>
-<p><a href="community.php?review=1">Members, backups and comments →</a></p><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
+<p><a href="ministry.php?manage=1">Events, broadcasts, announcements and analytics →</a></p><p><a href="community.php?review=1">Members, backups and comments →</a></p><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
 <section id="new"><h2>New publication</h2>
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
 <label>Section<select name="type"><option>Teachings</option><option>Scripture</option><option>Videos</option><option>Music</option><option>Books</option></select></label>
