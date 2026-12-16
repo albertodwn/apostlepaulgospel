@@ -104,6 +104,21 @@ function back($msg=''){global $self;$_SESSION['notice']=$msg;header('Location: '
 function linkPost($key){return './#post-'.$key;}
 define('APG_COMMUNITY',true);
 require __DIR__.'/social.php';
+if(isset($_GET['music'])){
+ header('Content-Type: application/json; charset=utf-8');
+ if($_SERVER['REQUEST_METHOD']==='POST'){
+  if(!$uid||!hash_equals($csrf,$_POST['csrf']??'')||$uid!==(int)($_POST['account']??0)){http_response_code(403);exit('{}');}
+  $song=$_POST['song']??'';$kind=$_POST['kind']??'';
+  if(($posts[$song]['type']??'')!=='Music'||!in_array($kind,['save','playlist'],true)){http_response_code(400);exit('{}');}
+  if(($_POST['on']??'')==='1')queryDb('INSERT OR IGNORE INTO marks(uid,post,kind,created) VALUES(?,?,?,?)',$uid,$song,$kind,time());
+  else queryDb('DELETE FROM marks WHERE uid=? AND post=? AND kind=?',$uid,$song,$kind);
+ }
+ $music=['account'=>$uid,'csrf'=>$uid?$csrf:null,'playlist'=>[],'save'=>[]];
+ if($uid)foreach(queryDb("SELECT post,kind FROM marks WHERE uid=? AND kind IN ('playlist','save') ORDER BY created DESC,rowid DESC",$uid) as $mark){
+  if(($posts[$mark['post']]['type']??'')==='Music')$music[$mark['kind']][]=$mark['post'];
+ }
+ exit(json_encode($music));
+}
 if(isset($_GET['centre'])){
  header('Content-Type: application/json; charset=utf-8');
  if(!$uid&&$_SERVER['REQUEST_METHOD']==='POST'){http_response_code(401);exit('{}');}
