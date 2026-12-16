@@ -256,10 +256,16 @@ $('#pause').onclick=()=>{
  if(paused){run++;synth.cancel()}else speak();
 };
 $('nav').append($('.tools'));
-load().then(data=>{
+load().then(async data=>{
  if(!data){$('#loading').innerHTML='Unable to load the Bible. Check your connection and <a href="">try again</a>.';return}
  books=data;books.forEach(x=>book.add(new Option(x.name)));
  $('#loading').hidden=true;$('main').hidden=false;
  window.onhashchange=render;render();
+ if(new URLSearchParams(location.search).get('study')==='account'){
+  $('#sync').open=true;await $('#connect').onclick();
+  if(!account)$('#sync').scrollIntoView();
+  else if(!location.hash){$('#library').open=true;$('#library').scrollIntoView()}
+  else render();
+ }
 });
 </script><script src="/offline.js"></script></html>
