@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="Apostle Paul Gospel">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Apostle Paul Gospel">
-<meta property="og:description" content="Explore Scripture, daily devotionals, Bible lessons, gospel music and books.">
+<meta property="og:description" content="Explore Scripture, daily devotionals, Bible lessons, gospel music and videos.">
 <meta property="og:url" content="https://apostlepaulgospel.online/">
 <meta property="og:image" content="https://apostlepaulgospel.online/icon.php?size=512">
 <meta property="og:image:alt" content="Apostle Paul Gospel cross">
@@ -356,7 +356,7 @@ const readings=[
 ['Love','Romans 12:15','Rejoice with them that do rejoice, and weep with them that weep.','Room for two stories','Someone you know may be celebrating while someone else is grieving. Make room for each of them today. Ask a question and listen before offering advice.'],
 ['Purpose','1 Thessalonians 5:21','Prove all things; hold fast that which is good.','What will you keep?','Think of a piece of advice you heard this week. Test it against Scripture. What part is worth putting into practice?']
 ];
-const pages=['Scripture','Teachings','Music','Books','Videos'],nav=document.querySelector('nav'),view=document.querySelector('#view'),mode=document.querySelector('#mode');
+const pages=['Scripture','Teachings','Music','Videos'],nav=document.querySelector('nav'),view=document.querySelector('#view'),mode=document.querySelector('#mode');
 let posts=[];
 let page=0,i=0,left=20,playing=false,saved=[];
 try{saved=JSON.parse(localStorage.apgSaved||'[]').filter(n=>Number.isInteger(n)&&readings[n]);document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
@@ -384,7 +384,7 @@ function showLyrics(track){
  document.head.append(script);
 }
 document.querySelector('#stopAudio').onclick=()=>{musicSession?.reset();current='';queue=[];audio.pause();audio.removeAttribute('src');audio.load();dock.hidden=true};
-const icons=['M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M5 3H19V21H5ZM8 8H16M8 12H16M8 16H13','M9 18V6L21 3V15M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 15a3 3 0 1 1-6 0a3 3 0 1 1 6 0','M3 4V20M8 4V20M13 4L20 20M2 20H22','M2 4H22V20H2ZM10 8L16 12L10 16Z'];
+const icons=['M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M5 3H19V21H5ZM8 8H16M8 12H16M8 16H13','M9 18V6L21 3V15M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 15a3 3 0 1 1-6 0a3 3 0 1 1 6 0','M2 4H22V20H2ZM10 8L16 12L10 16Z'];
 function clearSearch(){finder.value='';matches.replaceChildren();finder.blur()}
 function go(n){
  clearSearch();playing=false;page=n;
@@ -423,7 +423,6 @@ function search(){
   if(r[3]&&r.slice(3).join(' ').toLowerCase().includes(q))hit('Teachings · '+r[3],()=>{go(1);view.querySelectorAll('.studyGrid article')[n].scrollIntoView()});
  });
  if(!posts.some(x=>x.type==='Music')&&'god sharpens god'.includes(q))hit('Music · God Sharpens God',()=>go(2));
- if(!posts.some(x=>x.type==='Books')&&'2nd birth'.includes(q))hit('Books · 2nd Birth',()=>go(3));
  if(!matches.children.length)matches.textContent='No matches. Try a shorter word or a scripture reference.';
 }
 let searchFrame;
@@ -589,7 +588,6 @@ function discover(){
  const teachings=posts.filter(x=>x.type==='Teachings'&&!sermons.includes(x));
  group(sermons.length?(sermons.some(x=>x.featured)?'Featured sermons':'Latest sermons'):'Scripture studies',priority(sermons.length?sermons:teachings),{type:'Teachings',label:'Eight reflections',title:'Faith, hope, love and purpose',action:'Explore studies'});
  group('Latest music',posts.filter(x=>x.type==='Music'),{type:'Music',label:'Song in development',title:'God Sharpens God',action:'Read the song idea'});
- group('Recommended books',priority(posts.filter(x=>x.type==='Books')),{type:'Books',label:'Manuscript preview',title:'2nd Birth',action:'About the book'});
  function row(name,items,max=3){
   const chosen=items.filter(x=>!used.has(x.id)).slice(0,max);
   chosen.forEach(x=>used.add(x.id));shelf(home,name,chosen);
@@ -795,11 +793,11 @@ function decorate(){
   view.querySelector('.hero').after(daily);
 
   const home=document.createElement('div');home.id='discover';daily.after(home);
- }else if(page===2||page===3){
+ }else if(page===2){
   const card=view.querySelector('article');
   const content=document.createElement('div');content.append(...card.childNodes);card.append(content);
   card.className='release';
-  card.prepend(artwork(card,{type:pages[page]},page===2?'APG':'2nd Birth'));
+  card.prepend(artwork(card,{type:pages[page]},'APG'));
  }
 }
 
@@ -820,7 +818,7 @@ if(page){
  const section=element(view,'section');section.className='collection';
  const head=element(section,'div');head.className='heading';
  const title=element(head,'div');
- element(title,'small',['','Study the letters','Afro-gospel','Reading room','Watch & share'][page]);
+ element(title,'small',['','Study the letters','Afro-gospel','Watch & share'][page]);
  element(title,'h1',pages[page]);
  const links=element(head,'div');links.className='row';
  function jump(label,url){const a=element(links,'a',label);a.href=url;return a}
@@ -854,13 +852,6 @@ if(page){
   element(preview,'a','Check release alerts →').href='notifications.html'
  }
  if(page===3){
-  jump('My reading room →','reader.html');
-  const preview=element(section,'article');
-  element(preview,'small','Featured manuscript');element(preview,'h2','2nd Birth');
-  element(preview,'p','“Man is born, God is reborn.”');element(preview,'p','A collection of reflections on humility and spiritual renewal through parables.');
-  element(preview,'p','The free PDF will appear here when published.')
- }
- if(page===4){
   jump('Events & live →','ministry.php');
   element(element(section,'article'),'p','Loading videos…').id='emptyVideos'
  }
@@ -874,8 +865,8 @@ function targetPost(){
 function route(){
  const target=targetPost();
  if(target?.type==='Podcasts'){location.replace('podcasts.html#'+target.id);return 0}
- if(target)return pages.indexOf(target.type);
- if(location.hash.startsWith('#video-'))return 4;
+ if(target)return Math.max(0,pages.indexOf(target.type));
+ if(location.hash.startsWith('#video-'))return 3;
  return Math.max(0,pages.findIndex(name=>name.toLowerCase()===location.hash.slice(1)));
 }
 page=route();
@@ -883,7 +874,7 @@ window.addEventListener('hashchange',()=>{if(location.hash==='#ministry'){docume
 function showPosts(){
  discover();
  const list=posts.filter(post=>post.type===pages[page]);
- if(page===4){
+ if(page===3){
    const selected=location.hash.startsWith('#video-')?location.hash.slice(7):'';
    const pos=list.findIndex(item=>item.id===selected);
    if(pos>0)list.unshift(list.splice(pos,1)[0]);
@@ -923,7 +914,7 @@ function showPosts(){
      image.onerror=()=>{image.remove();if(item.type==='Music'||item.type==='Books')article.prepend(artwork(article,item,item.type==='Books'?item.title:'♫'))};
      image.src=cover;
    }
-   if(!item.cover&&(page===2||page===3))artwork(article,item,page===3?item.title:'♫');
+   if(!item.cover&&(page===2||page===3))artwork(article,item,'♫');
    if(item.category)add(article,'small',item.category+'  ·  ');
    add(article,'small',new Date(item.date*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}));
    add(article,'h3',item.title);
@@ -937,7 +928,7 @@ function showPosts(){
    if(item.body){
     if(page&&item.body.length>240){
      const detail=add(article,'details');
-     add(detail,'summary',page===1?'Read full teaching':page===4?'Video description':'Full description');
+     add(detail,'summary',page===1?'Read full teaching':page===3?'Video description':'Full description');
      add(detail,'p',item.body)
     }else add(article,'p',item.body)
    }
@@ -947,7 +938,7 @@ function showPosts(){
     item.devotional.prayers.split(/\r?\n/).filter(v=>v.trim()).forEach(v=>add(points,'li',v));
    }
    const url='panel.php?media='+encodeURIComponent(item.id);
-   if(page===4){
+   if(page===3){
      const yt=/^[a-zA-Z0-9_-]{11}$/.test(item.youtube||'');
      const link=new URL('publication.php?id='+encodeURIComponent(item.id),location.href);
      if(yt){
@@ -995,16 +986,6 @@ function showPosts(){
      play.onclick=()=>{playTrack(item,list.filter(x=>!document.getElementById('post-'+x.id).hidden));openPlayer()};
      const tools=add(article,'div');tools.className='trackTools';savedButtons(tools,item);
      songButton(tools,'Play next',()=>playNext(item));
-   }
-   if(page===3&&item.excerpt){
-     const details=add(article,'details','');add(details,'summary','Read preview');add(details,'p',item.excerpt);
-   }
-   if(page===3){
-     const links=add(article,'div','');links.className='row';
-     let label='Read book';
-     try{const resume=JSON.parse(localStorage.getItem('apgBook:'+item.id));if(resume?.page)label='Continue · Page '+resume.page}catch{}
-     const reader=add(links,'a',label);reader.href='reader.html?book='+encodeURIComponent(item.id);reader.style.cssText='background:#f1c57f;color:#112340';
-     add(links,'a','Download PDF ↓').href=url;
    }
    const discussion=add(article,'div','');discussion.className='discuss';
    add(discussion,'a','Like · Save · Discuss').href='community.php?post='+encodeURIComponent(item.id);
