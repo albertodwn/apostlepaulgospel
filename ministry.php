@@ -112,6 +112,7 @@ p{white-space:pre-wrap}.clock{font-weight:600;color:#805620}.stats{display:grid;
 .room textarea{resize:vertical}.room [role=status]{color:#75501f;font-weight:600}
 .clock{font-variant-numeric:tabular-nums}
 </style>
+<?php if(!$manage):?><script defer nonce="<?=$nonce?>" src="explore.js"></script><?php endif?>
 <nav><a href="./">← Apostle Paul Gospel</a><a href="<?=$manage?'panel.php':'community.php?social=feed'?>"><?=$manage?'Publishing panel':'Community'?></a></nav>
 <header><small>APOSTLE PAUL GOSPEL</small><h1><?=$manage?'Ministry dashboard':'Events & broadcasts'?></h1><?=$manage?'Schedule in Lagos time (WAT, UTC+1).':'Gather for worship, prayer and teaching.'?></header>
 <?php if($manage):
