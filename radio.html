@@ -47,12 +47,13 @@ audio{width:100%;height:44px;margin:6px 0 14px}
 <h2 id="heading">Queue</h2><div id="queue"></div>
 <p>Keep this tab open to keep listening. Background audio and lock-screen controls depend on your device and browser.</p>
 <a href="series.html">Browse sermon series ↗</a>
-<script src="lyrics.js"></script><script>
+<script src="playback.js"></script><script src="lyrics.js"></script><script>
 const $=s=>document.querySelector(s),audio=$('audio'),statusLine=$('#status'),cover=$('img');
 try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
 const stations=['Gospel mix','Music','Sermons','My playlist','Favourites'];
 let lists=[],station=0,queue=[],pos=0,failed=0,version=0,library,series;
 const session=navigator.mediaSession;
+const radioSession=window.apgPlayback?.(audio);
 function button(parent,title,fn){
  const el=document.createElement('button');el.textContent=title;el.onclick=fn;parent.append(el);return el
 }
@@ -65,11 +66,11 @@ function paint(){
  cover.hidden=true;cover.onload=()=>cover.hidden=false;cover.onerror=()=>cover.hidden=true;
  if(t.cover)cover.src='panel.php?cover='+t.id;else cover.removeAttribute('src');
  for(const [i,b] of [...$('#queue').children].entries())b.setAttribute('aria-current',String(i===pos));
- if(session&&window.MediaMetadata)session.metadata=new MediaMetadata({title:t.title,artist:'Apostle Paul Gospel',album:stations[station]});
+ if(session&&!radioSession&&window.MediaMetadata)session.metadata=new MediaMetadata({title:t.title,artist:'Apostle Paul Gospel',album:stations[station]});
 }
 function choose(i){
  const playing=!audio.paused;
- station=i;queue=lists[i];pos=failed=0;version++;
+ radioSession?.reset();station=i;queue=lists[i];pos=failed=0;version++;
  audio.pause();audio.removeAttribute('src');audio.load();controls();
  tabs.forEach((tab,n)=>tab.setAttribute('aria-pressed',String(n===i)));
  $('#queue').replaceChildren();$('#heading').textContent='Queue · '+queue.length;
@@ -93,7 +94,9 @@ function select(index,play=true,skip=false){
  if(!queue.length)return;
  if(!skip)failed=0;
  version++;pos=(index+queue.length)%queue.length;
+ radioSession?.reset();
  audio.src='panel.php?media='+queue[pos].id;
+ radioSession?.select(queue[pos],stations[station],()=>select(pos-1),()=>select(pos+1));
  paint();statusLine.textContent=skip?'Skipped unavailable audio.':'';
  if(play)start()
 }
@@ -117,7 +120,7 @@ audio.onerror=()=>{
 };
 $('#toggle').onclick=()=>audio.paused?start():audio.pause();
 $('#prev').onclick=()=>select(pos-1);$('#next').onclick=()=>select(pos+1);
-if(session)for(const [action,handler] of Object.entries({play:start,pause:()=>audio.pause(),nexttrack:()=>select(pos+1),previoustrack:()=>select(pos-1)})){
+if(session&&!radioSession)for(const [action,handler] of Object.entries({play:start,pause:()=>audio.pause(),nexttrack:()=>select(pos+1),previoustrack:()=>select(pos-1)})){
  try{session.setActionHandler(action,handler)}catch{}
 }
 async function json(url){
