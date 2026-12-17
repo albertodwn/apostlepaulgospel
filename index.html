@@ -206,7 +206,7 @@ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
 <div id="songQueue"></div>
 </div></dialog>
 <div id="dock" hidden><button id="expand"><b class="trackName"></b><span>Now playing ↗</span></button><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
-<div id="minLinks"><a href="albums.html">Albums</a><a href="profile.html">Artist &amp; ministry</a><a href="radio.html" target="_blank" rel="noopener">Gospel Radio</a><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="series.html">Sermon series</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=wall">Prayer wall</a><a href="community.php?social=wall&amp;view=testimonies">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
+<div id="minLinks"><a href="podcasts.html">Podcasts</a><a href="albums.html">Albums</a><a href="profile.html">Artist &amp; ministry</a><a href="radio.html" target="_blank" rel="noopener">Gospel Radio</a><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="series.html">Sermon series</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=wall">Prayer wall</a><a href="community.php?social=wall&amp;view=testimonies">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
 <div id="connection" role="status" hidden></div><details id="appTools"><summary>Install app &amp; offline Bible</summary>
 <div id="installHelp"><p><b>iPhone or iPad</b> · In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown and tap Add.</p>
 <p><b>Android</b> · Choose Install app or Add to Home screen in your browser menu.</p>
@@ -284,6 +284,7 @@ function search(){
   const result=document.createElement('button');result.textContent=label;result.onclick=action;matches.append(result);
  }
  posts.filter(x=>[x.title,x.category,x.type,x.body,x.excerpt].join(' ').toLowerCase().includes(q)).forEach(x=>hit(x.type+' · '+x.title,()=>{
+  if(x.type==='Podcasts'){location.assign('podcasts.html#'+x.id);return}
   go(pages.indexOf(x.type));document.getElementById('post-'+x.id)?.scrollIntoView({block:'start'});
  }));
  readings.forEach((r,n)=>{
@@ -303,7 +304,7 @@ function element(parent,name,text=''){
  const node=document.createElement(name);node.textContent=text;parent.append(node);return node;
 }
 function artwork(parent,item,text){
- const el=element(parent,'div',text||({Music:'♫',Books:'APG',Teachings:'“ ”',Videos:'▷',Scripture:'✝'}[item.type]));
+ const el=element(parent,'div',text||({Podcasts:'◉',Music:'♫',Books:'APG',Teachings:'“ ”',Videos:'▷',Scripture:'✝'}[item.type]));
  el.className='artwork '+item.type;el.setAttribute('aria-hidden','true');return el;
 }
 function shelf(parent,title,items){
@@ -438,7 +439,7 @@ function discover(){
   picks.forEach((item,n)=>{
    const a=element(group,'a'),preview=item===fallback;
    if(!preview)used.add(item.id);
-   a.href=preview?'#'+item.type.toLowerCase():'#post-'+item.id;
+   a.href=item.type==='Podcasts'?'podcasts.html#'+item.id:preview?'#'+item.type.toLowerCase():'#post-'+item.id;
    if(preview)a.onclick=e=>{if(!e.metaKey&&!e.ctrlKey){e.preventDefault();go(pages.indexOf(item.type))}};
    if(!n){
     const art=()=>a.prepend(artwork(a,item,{Music:' ',Books:'✦',Teachings:'“ ”',Videos:'▷'}[item.type]));
@@ -450,7 +451,7 @@ function discover(){
    }
    element(a,'small',preview?item.label:(item.featured?'Featured · ':'')+(item.category||item.type));
    element(a,'h3',item.title);
-   element(a,'span',(preview?item.action:{Music:'Open track',Books:'Open book',Teachings:'Read teaching',Videos:'Watch video'}[item.type])+' ↗').className='action';
+   element(a,'span',(preview?item.action:{Podcasts:'Listen to episode',Music:'Open track',Books:'Open book',Teachings:'Read teaching',Videos:'Watch video'}[item.type])+' ↗').className='action';
   });
  }
  const teachings=posts.filter(x=>x.type==='Teachings'&&!sermons.includes(x));
@@ -664,7 +665,7 @@ if(!page)view.innerHTML=`<div class="hero">${document.querySelector('#land').inn
 <section><h2>Read by theme</h2><div class="grid topics">${readings.slice(0,4).map(([name],n)=>tile(i%4===n&&i<4?n+4:n,name)).join('')}</div>
 <h2>Saved verses</h2><div class="grid">${saved.map(n=>tile(n,readings[n][1])).join('')||'Tap Save to keep a verse in this browser.'}</div></section>`;
 if(page===1)view.innerHTML='<section><small>Study the letters</small><h1>Teachings</h1><p><a href="series.html">Browse sermon series ↗</a></p><div class="grid">'+readings.map(([topic,ref,v,title,body],n)=>`<article><small>${topic}</small><h3>${title}</h3><p>${body}</p><button onclick="read(${n})">${ref} ↗</button></article>`).join('')+'</div></section>';
-if(page===2)view.innerHTML='<section><small>Afro-gospel</small><h1>Music</h1><p><a href="albums.html">Browse albums ↗</a> · <a href="radio.html" target="_blank" rel="noopener">Listen to Gospel Radio ↗</a></p><article><small>Song in development</small><h2>God Sharpens God</h2><p>What sound does iron make when it meets iron? A song idea about the way we shape one another, told through Nigerian Pidgin and parables.</p><p>No recording is available yet.</p></article></section>';
+if(page===2)view.innerHTML='<section><small>Afro-gospel</small><h1>Music</h1><p><a href="podcasts.html">Podcasts ↗</a> · <a href="albums.html">Browse albums ↗</a> · <a href="radio.html" target="_blank" rel="noopener">Listen to Gospel Radio ↗</a></p><article><small>Song in development</small><h2>God Sharpens God</h2><p>What sound does iron make when it meets iron? A song idea about the way we shape one another, told through Nigerian Pidgin and parables.</p><p>No recording is available yet.</p></article></section>';
 if(page===3)view.innerHTML='<section><small>Reading room</small><h1>Books</h1><div class="row"><a href="reader.html">My reading room ↗</a></div><article><small>Featured manuscript</small><h2>2nd Birth</h2><p>“Man is born, God is reborn.”</p><p>A collection of reflections on humility and spiritual renewal through parables.</p><p>The free PDF will appear here when published.</p></article></section>';
 if(page===4)view.innerHTML='<section class="videoList"><small>Watch &amp; share</small><h1>Videos</h1><article><h3>Gospel videos</h3><p id="emptyVideos">Loading videos…</p></article></section>';
 decorate();showPosts();
@@ -675,6 +676,7 @@ function targetPost(){
 }
 function route(){
  const target=targetPost();
+ if(target?.type==='Podcasts'){location.replace('podcasts.html#'+target.id);return 0}
  if(target)return pages.indexOf(target.type);
  if(location.hash.startsWith('#video-'))return 4;
  return Math.max(0,pages.findIndex(name=>name.toLowerCase()===location.hash.slice(1)));
