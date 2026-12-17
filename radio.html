@@ -47,7 +47,7 @@ audio{width:100%;height:44px;margin:6px 0 14px}
 <h2 id="heading">Queue</h2><div id="queue"></div>
 <p>Keep this tab open to keep listening. Background audio and lock-screen controls depend on your device and browser.</p>
 <a href="series.html">Browse sermon series ↗</a>
-<script>
+<script src="lyrics.js"></script><script>
 const $=s=>document.querySelector(s),audio=$('audio'),statusLine=$('#status'),cover=$('img');
 try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
 const stations=['Gospel mix','Music','Sermons','My playlist','Favourites'];
@@ -59,7 +59,7 @@ function button(parent,title,fn){
 const tabs=stations.map((name,i)=>button($('nav'),name,()=>choose(i)));
 tabs.forEach(t=>t.disabled=true);
 function paint(){
- const t=queue[pos];
+ const t=queue[pos];window.apgLyrics?.(audio,t,$('main'));
  $('#title').textContent=t.title;
  $('#detail').textContent=t.info;
  cover.hidden=true;cover.onload=()=>cover.hidden=false;cover.onerror=()=>cover.hidden=true;
@@ -78,7 +78,7 @@ function choose(i){
  $('#note').textContent=i>=3?(library?(library.account?'From your member account.':'From this browser.')+' Manage saved tracks in the Music library.':'Could not load saved tracks. Refresh to retry.'):!series?'Series information unavailable. Refresh to retry.':'Tracks repeat continuously after you press Play.';
  statusLine.textContent='';
  if(!queue.length){
-  cover.removeAttribute('src');cover.hidden=true;
+  window.apgLyrics?.(audio,null);cover.removeAttribute('src');cover.hidden=true;
   $('#title').textContent=['Waiting for the first track','No songs yet','No sermon audio yet','Your playlist is empty','No favourites yet'][i];
   $('#detail').textContent=i>=3?'Save a track in the Music library to listen here.':i===2?'Audio from published sermon episodes will appear here.':'Published audio will appear here automatically.';
   if(session)session.metadata=null;return
@@ -130,7 +130,7 @@ async function load(){
   const local=JSON.parse(localStorage.apgMusic1||'{}');
   for(const k of ['playlist','save'])if(Array.isArray(local[k]))saved[k]=local[k]
  }catch{}
- const tracks=new Map(rows.filter(r=>r.type==='Music').map(r=>[r.id,{id:r.id,title:r.title,info:r.category||'Gospel music',cover:r.cover}]));
+ const tracks=new Map(rows.filter(r=>r.type==='Music').map(r=>[r.id,{id:r.id,hasLyrics:r.hasLyrics,title:r.title,info:r.category||'Gospel music',cover:r.cover}]));
  const spoken=new Map();
  for(const ep of episodes?.episodes||[]){
   if(!tracks.has(ep.audio)||spoken.has(ep.audio))continue;
