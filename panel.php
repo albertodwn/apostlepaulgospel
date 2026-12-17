@@ -70,7 +70,7 @@ function items(){
     foreach(glob("$dir/*.json") as $path){
         if(!validId(basename($path,".json")))continue;
         $row=json_decode(file_get_contents($path),true);
-        if(is_array($row)&&validId($row['id']??'')&&isset($row['date']))$rows[]=$row;
+        if(is_array($row)&&($row['type']??'')!=='Books'&&validId($row['id']??'')&&isset($row['date']))$rows[]=$row;
     }
     usort($rows,fn($a,$b)=>$b['date']<=>$a['date']);
     return $rows;
@@ -164,7 +164,7 @@ function sermonData($id){
   }
   if(stage($other)==='Published')$available[$other['id']]=$other['type'];
  }
- foreach(['audio'=>'Music','pdf'=>'Books'] as $key=>$kind){
+ foreach(['audio'=>'Music'] as $key=>$kind){
   $ref=$_POST['series_'.$key]??'';
   if($ref==='')continue;
   if(($available[$ref]??null)!==$kind)finish('Select a published file from '.$kind.'.');
@@ -177,8 +177,8 @@ function sermonFields($all,$v=[]){?>
 <label>Series name<input name="seriesName" list="seriesNames" maxlength="80" value="<?=esc($v['name']??'')?>" placeholder="Walking by faith"></label>
 <label>Episode number<input name="episode" type="number" min="1" max="9999" value="<?=esc((string)($v['number']??''))?>"></label>
 <label>YouTube link<input type="url" name="seriesVideo" placeholder="https://youtu.be/…" value="<?=empty($v['video'])?'':'https://youtu.be/'.esc($v['video'])?>"></label>
-<small>Publish an MP3 in Music or a study PDF in Books first. Each file is also public in its own section.</small>
-<?php foreach(['audio'=>'Music','pdf'=>'Books'] as $key=>$kind):?>
+<small>Publish an MP3 in Music first. Each file is also public in its own section.</small>
+<?php foreach(['audio'=>'Music'] as $key=>$kind):?>
 <label><?=$key==='audio'?'Audio · MP3':'Study guide · PDF'?><select name="series_<?=$key?>"><option value="">None</option>
 <?php foreach($all as $f):if($f['type']!==$kind||stage($f)!=='Published')continue;?>
 <option value="<?=esc($f['id'])?>" <?=($v[$key]??'')===$f['id']?'selected':''?>><?=esc($f['title'])?></option>
@@ -265,7 +265,7 @@ if(isset($_GET['cover'])){
     if(!validId($id)||!is_file("$dir/$id.json")){http_response_code(404);exit;}
     $row=json_decode(file_get_contents("$dir/$id.json"),true);
     $source=$row['coverRef']??$id;
-    if((!$preview&&stage($row)!=='Published')||!validId($source)||!is_file("$dir/$source.cover")||!in_array($row['cover']??'',['image/jpeg','image/png','image/webp'],true)){http_response_code(404);exit;}
+    if(($row['type']??'')==='Books'||(!$preview&&stage($row)!=='Published')||!validId($source)||!is_file("$dir/$source.cover")||!in_array($row['cover']??'',['image/jpeg','image/png','image/webp'],true)){http_response_code(404);exit;}
     header('Content-Type: '.$row['cover']);
     readfile("$dir/$source.cover");exit;
 }
@@ -276,7 +276,7 @@ if(isset($_GET['media'])){
     $source=$row['dataRef']??$id;
     if(!validId($source)){http_response_code(404);exit;}
     $file="$dir/$source.data";
-    if((!$preview&&stage($row)!=='Published')||!is_file($file)){http_response_code(404);exit;}
+    if(($row['type']??'')==='Books'||(!$preview&&stage($row)!=='Published')||!is_file($file)){http_response_code(404);exit;}
     $audio=in_array($row['type'],['Music','Podcasts'],true);
     $video=$row['type']==='Videos';
     header('Content-Type: '.($video?'video/mp4':($audio?'audio/mpeg':'application/pdf')));
@@ -386,7 +386,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if($mediaOnly){http_response_code(403);exit;}
             $type='Teachings';$reading=devotionalFields();
         }
-        if(!in_array($type,['Scripture','Teachings','Music','Podcasts','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
+        if(!in_array($type,['Scripture','Teachings','Music','Podcasts','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
         $id=bin2hex(random_bytes(16));
         $lyrics=$type==='Music'?lyricText():'';
         $album=$type==='Music'?albumData($id):null;
@@ -580,7 +580,7 @@ foreach($all as $post){
 <button type="button" data-pick="<?=$id?>" data-section="<?=$ext==='cover'?'Cover':esc($item['type'])?>"><?=$ext==='cover'?'Use cover':'Use file'?></button>
 </article>
 <?php endforeach?></div>
-<?php else:?><p>Uploaded covers, songs, videos and books will appear here.</p><?php endif?>
+<?php else:?><p>Uploaded covers, songs and videos will appear here.</p><?php endif?>
 </details>
 <?php if($isOwner):?><details class="insights" id="identity"><summary>Ministry identity &amp; contact details</summary>
 <form method="post" enctype="multipart/form-data" id="branding"><?=$hidden?>
@@ -623,7 +623,7 @@ foreach($all as $post){
 <section id="new"><h2>New publication</h2>
 <?php if(!$mediaOnly):?><button type="button" class="alt" id="writeDaily">Write a daily devotional</button><?php endif?>
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
-<label>Section<select name="type"><option>Teachings</option><?php if(!$mediaOnly):?><option>Devotional</option><?php endif?><option>Scripture</option><option>Videos</option><option>Music</option><option>Podcasts</option><option>Books</option></select></label>
+<label>Section<select name="type"><option>Teachings</option><?php if(!$mediaOnly):?><option>Devotional</option><?php endif?><option>Scripture</option><option>Videos</option><option>Music</option><option>Podcasts</option></select></label>
 <label><span id="titleLabel">Title</span><input name="title" maxlength="100" required></label>
 <label><input type="checkbox" name="featured" value="1"> Feature on homepage</label>
 <small>For a featured sermon, choose Teachings or Videos and set the category to Sermon. The newest three appear first.</small>
@@ -648,7 +648,7 @@ foreach($all as $post){
 </div>
 <label><span id="textLabel">Text</span><textarea name="body" rows="4" maxlength="15000"></textarea></label>
 <label>Prayer points · One per line<textarea name="prayers" maxlength="3000" rows="4"></textarea></label>
-<label>Book preview (optional)<textarea name="excerpt" rows="4" maxlength="5000"></textarea></label>
+
 <label>Cover library<select name="coverRef"><option value="">No cover or upload a new one</option>
 <?php foreach($library as $file):if($file['ext']!=='cover')continue;?>
 <option value="<?=$file['owner']?>"><?=esc($file['post']['title'])?> · <?=storageLabel($file['size'])?></option>
@@ -665,7 +665,7 @@ foreach($all as $post){
 <?php if(!$all):?><p>Your first publication will appear here.</p><?php else:?>
 <input type="search" id="filter" placeholder="Search title, category or section" aria-label="Search posts">
 <div class="pair"><select id="state" aria-label="Status"><option value="">All statuses</option><option>Published</option><option>Scheduled</option><option>Draft</option></select>
-<select id="kind" aria-label="Section filter"><option value="">All sections</option><option>Devotional</option><option>Scripture</option><option>Teachings</option><option>Music</option><option>Podcasts</option><option>Books</option><option>Videos</option></select></div><small id="found" role="status"></small>
+<select id="kind" aria-label="Section filter"><option value="">All sections</option><option>Devotional</option><option>Scripture</option><option>Teachings</option><option>Music</option><option>Podcasts</option><option>Videos</option></select></div><small id="found" role="status"></small>
 <?php endif?>
 <?php foreach($all as $item):$state=stage($item);?>
 <section id="entry-<?=$item['id']?>" class="entry" data-state="<?=$state?>" data-kind="<?=!empty($item['devotional'])?'Devotional':esc($item['type'])?>">
@@ -710,7 +710,7 @@ function adapt(){
  if(fields.dataRef.selectedOptions[0]?.disabled||youtube||!ext)fields.dataRef.value='';
  display(fields.dataRef,!!ext&&!youtube);
  display(fields.asset,!!ext&&!youtube&&!fields.dataRef.value,true);
- display(fields.cover,!fields.coverRef.value);display(fields.excerpt,type==='Books');
+ display(fields.cover,!fields.coverRef.value);
  fields.body.required=!ext;
  const daily=type==='Devotional';
  const album=document.querySelector('#albumFields');
@@ -774,7 +774,7 @@ $('#previewPost').onclick=()=>{
  }
  if(fields.body.value)add('p',fields.body.value);
  if(fields.type.value==='Devotional'){add('h3','Prayer points');add('p',fields.prayers.value)}
- if(!fields.excerpt.disabled&&fields.excerpt.value){add('h3','Book excerpt');add('p',fields.excerpt.value)}
+ 
  if(!fields.youtube.disabled&&fields.youtube.value){
   try{
    const u=new URL(fields.youtube.value);
