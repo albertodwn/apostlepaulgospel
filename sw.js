@@ -34,3 +34,13 @@ self.addEventListener('fetch',event=>{
   event.respondWith(loadPublic(r,path).catch(()=>fetch(r)));
  }else if(r.mode==='navigate')event.respondWith(fetch(r).catch(fallback));
 });
+
+self.addEventListener('push',event=>{
+ event.waitUntil(self.registration.showNotification('Apostle Paul Gospel',{
+  body:'Open Notifications to check your updates.',icon:'/icon.php?size=192',tag:'apg-updates'
+ }));
+});
+self.addEventListener('notificationclick',event=>{
+ event.notification.close();
+ event.waitUntil(self.clients.openWindow('/notifications.html'));
+});
