@@ -81,6 +81,38 @@ function passage21($input){
  }
  return null;
 }
+function albumData($id){
+ $title=preg_replace('/\s+/u',' ',trim($_POST['albumName']??''));
+ if($title==='')return null;
+ $number=filter_var($_POST['trackNumber']??'',FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>999]]);
+ if(!$title||strlen($title)>320||!$number)finish('Enter an album title and a track number from 1 to 999.');
+ $date=trim($_POST['albumDate']??'');
+ if($date!==''){
+  $d=DateTimeImmutable::createFromFormat('!Y-m-d',$date);
+  if(!$d||$d->format('Y-m-d')!==$date)finish('Choose a valid album date.');
+ }
+ $key=bin2hex(random_bytes(16));
+ foreach(items() as $track){
+  $a=$track['album']??null;
+  if(!$a||strcasecmp($a['title'],$title)!==0)continue;
+  $key=$a['key'];$title=$a['title'];
+  if($track['id']===$id)continue;
+  if($a['number']===$number)finish('That track number is taken. Check drafts and scheduled tracks too.');
+  if($a['date']!==''){
+   if($date!==''&&$date!==$a['date'])finish('This album uses '.$a['date'].'. Leave the date blank to match it.');
+   // Public tracks inherit the date only from other published tracks at display time.
+  }
+ }
+ return compact('key','title','number','date');
+}
+function albumFields($a=[]){?>
+<details <?=$a?'open':''?>><summary>Album · Optional</summary>
+<label>Album title<input name="albumName" maxlength="80" list="albumNames" value="<?=esc($a['title']??'')?>"></label>
+<label>Track number<input type="number" min="1" max="999" name="trackNumber" value="<?=esc((string)($a['number']??''))?>"></label>
+<label>Album release date<input type="date" name="albumDate" value="<?=esc($a['date']??'')?>"></label>
+<small>Use the same title for every track. Leave the date blank to use the album date or first publication. Schedule each track separately to delay publication. The first numbered public track with artwork supplies the cover. Clear the title to remove a track from the album.</small>
+</details>
+<?php }
 function sermonData($id){
  $name=preg_replace('/\s+/u',' ',trim($_POST['seriesName']??''));
  if($name==='')return null;
@@ -305,6 +337,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         if(!in_array($type,['Scripture','Teachings','Music','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
         $id=bin2hex(random_bytes(16));
+        $album=$type==='Music'?albumData($id):null;
         $series=(!$mediaOnly&&!$daily&&$type==='Teachings')?sermonData($id):null;
         $category=trim($_POST['category']??'');
         $excerpt=($type==='Books')?trim($_POST['excerpt']??''):'';
@@ -343,6 +376,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['featured'=>isset($_POST['featured']),'date'=>$release,'live'=>$action!=='draft'];
         if($daily)$row['devotional']=$reading;
+        if($album)$row['album']=$album;
         if($series)$row['series']=$series;
         if($dataRef!=='')$row['dataRef']=$dataRef;
         if($coverRef!=='')$row['coverRef']=$coverRef;
@@ -350,6 +384,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $id=$_POST['id'];
         if(!is_file("$dir/$id.json"))finish('Item unavailable.');
         $row=json_decode(file_get_contents("$dir/$id.json"),true);
+        if($row['type']==='Music'&&isset($_POST['albumName'])){
+            $album=albumData($id);
+            if($album)$row['album']=$album;else unset($row['album']);
+        }
         if(!empty($row['devotional']))$row['devotional']=devotionalFields();
         if($row['type']==='Teachings'&&empty($row['devotional'])&&isset($_POST['seriesName'])){
             $series=sermonData($id);
@@ -542,6 +580,8 @@ foreach($all as $post){
 <label><span id="fileLabel">Media file</span><input type="file" name="asset"></label>
 <?php if(!$mediaOnly):?><datalist id="seriesNames"><?php foreach(array_unique(array_column(array_column($all,'series'),'name')) as $name):?><option value="<?=esc($name)?>"></option><?php endforeach?></datalist>
 <div id="seriesFields"><?php sermonFields($all)?></div><?php endif?>
+<datalist id="albumNames"><?php foreach(array_unique(array_column(array_column($all,'album'),'title')) as $name):?><option value="<?=esc($name)?>"></option><?php endforeach?></datalist>
+<div id="albumFields" hidden><?php albumFields()?></div>
 <div id="devFields" hidden>
 <small>Today’s latest devotional appears on the homepage and Daily Walk until midnight in Lagos. Published entries remain in Teachings.</small>
 <label>Scripture reference · KJV<input name="reference" maxlength="60" placeholder="Romans 8:1-3"></label>
@@ -575,10 +615,12 @@ foreach($all as $post){
 <?php else:?><span class="thumb" aria-hidden="true"><?=['Books'=>'✦','Teachings'=>'“ ”','Scripture'=>'✝','Music'=>'♫','Videos'=>'▷'][$item['type']]??'✦'?></span><?php endif?>
 <div><small><?=!empty($item['devotional'])?'Devotional':esc($item['type'])?> · <?=esc($item['category']??'')?> <?=!empty($item['featured'])?'★ Featured':''?></small>
 <h2><?=esc($item['title'])?></h2>
+<?php if(isset($item['album'])):?><small><?=esc($item['album']['title'])?> · Track <?=$item['album']['number']?></small><?php endif?>
 <small><?=$state?><?=$state==='Draft'?'':' · '.date('j M Y, H:i',$item['date']).' WAT'?></small></div></div>
 <?php if($state==='Published'):?><a href="./#post-<?=esc($item['id'])?>">View on site ↗</a><?php endif?>
 <?php if(!$mediaOnly):?><form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=esc($item['id'])?>">
-<details><summary>Edit text</summary>
+<details><summary><?=$item['type']==='Music'?'Edit track &amp; album':'Edit text'?></summary>
+<?php if($item['type']==='Music')albumFields($item['album']??[]);?>
 <label>Title<input name="title" value="<?=esc($item['title'])?>" maxlength="100"></label>
 <label><input type="checkbox" name="featured" value="1" <?=!empty($item['featured'])?'checked':''?>> Feature on homepage</label>
 <label>Category<input name="category" value="<?=esc($item['category']??'')?>" maxlength="40"></label>
@@ -612,6 +654,9 @@ function adapt(){
  display(fields.cover,!fields.coverRef.value);display(fields.excerpt,type==='Books');
  fields.body.required=!ext;
  const daily=type==='Devotional';
+ const album=document.querySelector('#albumFields');
+ album.hidden=type!=='Music';
+ album.querySelectorAll('input').forEach(el=>el.disabled=album.hidden);
  const series=document.querySelector('#seriesFields');
  if(series){series.hidden=type!=='Teachings';series.querySelectorAll('input,select').forEach(el=>el.disabled=series.hidden)}
  document.querySelector('#devFields').hidden=!daily;
