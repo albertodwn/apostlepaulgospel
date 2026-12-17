@@ -520,6 +520,7 @@ input[type=checkbox]{display:inline;width:18px;height:18px;vertical-align:middle
 .story{border-top:3px solid #d5aa67}.story h3{margin-top:8px}.story h3 a{text-decoration:none;color:#112340}
 #sync:empty{display:none}.socialNav{position:sticky;top:0;background:#faf7ef;padding:8px 0;z-index:2}
 @media(max-width:520px){.socialNav{position:fixed;bottom:0;top:auto;left:0;right:0;gap:4px;padding:7px 5px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #ded6ca}.socialNav a{font-size:12px;padding:12px 4px}body{padding-bottom:calc(134px + env(safe-area-inset-bottom))}}
+.deviceLink{display:block;width:fit-content;max-width:100%;background:#112340;color:#fff;border-radius:12px;padding:12px 16px;margin:12px 0 18px;font-weight:600;text-decoration:none}.deviceLink:hover,.deviceLink:focus-visible{background:#f1c57f;color:#112340}
 </style>
 <?php if(!$mod):?><script defer nonce="<?=$nonce?>" src="explore.js"></script><?php endif?>
 <nav><a href="./">← Apostle Paul Gospel</a><a href="dashboard.html">My dashboard</a><a href="bible.html">Bible reader</a><a href="notifications.html">Notifications</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
@@ -703,7 +704,7 @@ $subject=$posts[$note['post']]??$rooms[$note['post']]??null;if(!$subject)continu
 
 <section><h2><?=h($me['avatar'])?> @<?=h($me['handle'])?></h2>
 <form method="post"><?=$hidden?><label>Avatar <select name="avatar"><?php foreach($avatars as $icon):?><option <?=$me['avatar']===$icon?'selected':''?>><?=$icon?></option><?php endforeach?></select></label> <button name="action" value="avatar">Save avatar</button></form></section>
-<section id="notifications"><h2>Notifications</h2>
+<section id="notifications"><h2>Notifications</h2><a class="deviceLink" href="notifications.html#device">Device notifications →</a><h3>Publication replies</h3>
 <?php $n=0;foreach(queryDb('SELECT a.* FROM notes a JOIN notes b ON a.parent=b.id WHERE b.uid=? AND a.uid<>? AND a.status=1 AND b.status=1 AND a.stamp>? ORDER BY a.stamp DESC',$uid,$uid,$me['seen']) as $note):
 if(!isset($posts[$note['post']]))continue;$n++;?>
 <p><a href="?post=<?=$note['post']?>">New reply on <?=h($posts[$note['post']]['title'])?></a></p>
