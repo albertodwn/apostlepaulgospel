@@ -6,7 +6,7 @@
   ['Read & study',[['Scripture','./#scripture'],['Bible','bible.html'],['Daily walk','journey.html'],['Teachings','./#teachings'],['Sermon series','series.html'],['Books','./#books'],['Reading room','reader.html'],['Prayer journal','journey.html#journal']]],
   ['Listen & watch',[['Music','./#music'],['Albums','albums.html'],['Gospel Radio','radio.html'],['Podcasts','podcasts.html'],['Videos','./#videos'],['Events & live','ministry.php']]],
   ['Community',[['Community feed','community.php?social=feed'],['Prayer wall','community.php?social=wall'],['Testimonies','community.php?social=wall&view=testimonies'],['Artist & ministry','profile.html']]],
-  ['Personal',[['My dashboard','dashboard.html'],['Member access','community.php'],['Notifications','notifications.html'],['Daily reminders','./#reminders'],['Install & offline Bible','./#offline'],['Publishing panel','panel.php']]]
+  ['Personal',[['My dashboard','dashboard.html'],['Member access','community.php'],['Notifications','notifications.html'],['Daily reminders','./#reminders'],['Install & offline Bible','./#offline'],['Publishing panel','panel.php'],['Privacy Policy','privacy.html'],['Terms of Use','terms.html']]]
  ];
  const host=document.createElement('div');host.id='exploreHost';
  const shadow=host.attachShadow({mode:'open'});
