@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="DS4rGGALTdHS544nsqHLNFX0ceWVJVpyAwPM40MrGKc" />
 <meta name="theme-color" content="#112340">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="AP Gospel"><meta name="mobile-web-app-capable" content="yes">
@@ -284,6 +284,7 @@ body:has(#player[open]){overflow:hidden}
  .collection .studyLinks button{flex:auto;justify-content:center}
 }
 </style>
+</head><body>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
 <script defer src="playback.js"></script><script>
 if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
@@ -1069,4 +1070,4 @@ if(location.protocol.startsWith('http'))fetch('panel.php?feed=1&home=1',{cache:'
  .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.className='feedError';note.textContent=navigator.onLine?'New publications could not load. Refresh to try again.':'Reconnect to load new publications.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render();
-</script><script src="/offline.js"></script><script src="notifications.js"></script><script src="explore.js"></script></html>
+</script><script src="/offline.js"></script><script src="notifications.js"></script><script src="explore.js"></script></body></html>
