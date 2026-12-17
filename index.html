@@ -273,7 +273,7 @@ body:has(#player[open]){overflow:hidden}
 }
 </style>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
-<script src="lyrics.js"></script><script>
+<script src="playback.js"></script><script src="lyrics.js"></script><script>
 if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
  try{if(!sessionStorage.apgLaunch){document.getElementById('launch').hidden=false;sessionStorage.apgLaunch='1'}}catch{}
 }
@@ -351,7 +351,8 @@ function theme(){mode.textContent=document.body.classList.contains('dark')?'Ligh
 theme();mode.onclick=()=>{document.body.classList.toggle('dark');theme();try{localStorage.apgDark=document.body.classList.contains('dark')}catch{}};
 const finder=document.querySelector('#finder'),matches=document.querySelector('#matches');
 const dock=document.querySelector('#dock'),audio=dock.querySelector('audio');
-document.querySelector('#stopAudio').onclick=()=>{current='';queue=[];audio.pause();audio.removeAttribute('src');audio.load();dock.hidden=true};
+const musicSession=window.apgPlayback?.(audio,'apgMusicResume1',()=>queue);
+document.querySelector('#stopAudio').onclick=()=>{musicSession?.reset();current='';queue=[];audio.pause();audio.removeAttribute('src');audio.load();dock.hidden=true};
 const icons=['M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M5 3H19V21H5ZM8 8H16M8 12H16M8 16H13','M9 18V6L21 3V15M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 15a3 3 0 1 1-6 0a3 3 0 1 1 6 0','M3 4V20M8 4V20M13 4L20 20M2 20H22','M2 4H22V20H2ZM10 8L16 12L10 16Z'];
 function clearSearch(){finder.value='';matches.replaceChildren();finder.blur()}
 function go(n){
@@ -657,11 +658,14 @@ function drawSong(track){
  const tools=pickSong('#songActions');tools.replaceChildren();savedButtons(tools,track);
  musicNotice('');refreshSongs();paintQueue();
 }
-function playTrack(track,tracks){
+function playTrack(track,tracks,at=0){
  if(!track)return;
+ musicSession?.reset();
  queue=[...tracks];current=track.id;
  const url='panel.php?media='+encodeURIComponent(track.id);
  if(audio.getAttribute('src')!==url)audio.src=url;else audio.currentTime=0;
+ musicSession?.select(track,track.album?.title||'Music',()=>skip(-1),()=>skip(1),at);
+ pickSong('#resumeMusic')?.remove();
  dock.hidden=false;dock.querySelector('b').textContent=track.title;
  drawSong(track);window.apgLyrics?.(audio,track,pickSong('#songActions'));
  audio.play().catch(()=>{if(current===track.id&&audio.paused)musicNotice('Playback unavailable. Press play to retry.')});
@@ -842,6 +846,17 @@ function showPosts(){
  if(page===2){
    const lib=add(box,'div');lib.id='songLibrary';
    add(lib,'small');for(const k of ['playlist','save'])add(lib,'button').dataset.list=k;
+   const saved=musicSession?.read();
+   const track=saved&&list.find(t=>t.id===saved.id);
+   if(track&&!current){
+     const resume=add(lib,'button','Resume '+track.title+' · '+songTime(saved.at));
+     resume.id='resumeMusic';resume.style.cssText='max-width:100%;overflow-wrap:anywhere;background:#f1c57f;color:#112340';
+     resume.onclick=()=>{
+       const tracks=new Map(list.map(t=>[t.id,t]));
+       const restored=saved.ids.map(id=>tracks.get(id)).filter(Boolean);
+       playTrack(track,restored.includes(track)?restored:[track],saved.at);openPlayer()
+     };
+   }
    const msg=add(lib,'div');msg.id='musicNotice';msg.setAttribute('role','status');
  }
  if(page===2&&list.length>1){
@@ -906,12 +921,12 @@ function showPosts(){
        thumb.src=item.cover?cover:'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
        thumb.onerror=()=>{if(item.cover&&thumb.src.includes('panel.php'))thumb.src='https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';else thumb.remove()};
        add(poster,'span','▶  Watch video');
-       poster.onclick=()=>{audio.pause();poster.remove();frame.hidden=false;frame.allow+='; autoplay';frame.src=embed+'?autoplay=1'};
+       poster.onclick=()=>{audio.pause();musicSession?.release();poster.remove();frame.hidden=false;frame.allow+='; autoplay';frame.src=embed+'?autoplay=1'};
 
      }else{
        const player=add(article,'video','');
        article.prepend(player);if(item.cover)player.poster=cover;
-       player.onplay=()=>audio.pause();
+       player.onplay=()=>{audio.pause();musicSession?.release()};
        player.controls=true;player.playsInline=true;player.preload='metadata';player.src=url;
      }
      const controls=add(article,'div','');controls.className='row';
