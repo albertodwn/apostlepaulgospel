@@ -116,6 +116,29 @@ p{white-space:pre-wrap}.clock{font-weight:600;color:#805620}.stats{display:grid;
 .messages{max-height:22rem;overflow:auto}.messages article{border-left:3px solid #e5bd75;padding:8px 14px;background:#faf7ef;margin:12px 0;border-radius:0 12px 12px 0}
 .room textarea{resize:vertical}.room [role=status]{color:#75501f;font-weight:600}
 .clock{font-variant-numeric:tabular-nums}
+
+#hub{margin:24px 0 12px}
+#hub .row{gap:8px}
+#hub button{font-size:14px;padding:10px 14px;border-radius:30px}
+#hub button[aria-pressed=false]{color:inherit;background:transparent}
+#hub button[aria-pressed=true]{background:#f1c57f;color:#112340;border-color:transparent}
+#hub input{background:transparent;color:inherit}
+#hub input::placeholder{color:inherit;opacity:.75}
+#hub a{font-weight:600}
+[data-start]{scroll-margin-top:14px}
+[data-phase=now]{border:2px solid #c18b3c}
+[data-phase=now] .clock:before{content:'●';color:#c03a30;margin-right:7px}
+.clock{width:fit-content;background:#fff2d7;color:#71420d;padding:7px 13px;border-radius:12px;margin:12px 0}
+.local{font-size:14px}
+[data-start] iframe{display:block;background:#101c32;margin:16px 0}
+[hidden]{display:none!important}
+.dark{background:#0b1629;color:#fff7eb;color-scheme:dark}
+.dark section,.dark header,.dark .messages article{background:#152441;border-color:#364865}
+.dark a,.dark small,.dark summary,.dark .room [role=status]{color:#f1c57f}
+.dark button,.dark .action,.dark .clock{background:#f1c57f;color:#112340}
+.dark .alt{background:transparent;color:#fff7eb}
+.dark [data-phase=now]{border-color:#f1c57f}
+@media(max-width:480px){#hub button{padding:10px 12px}.row{gap:10px}header,section{padding:18px}}
 </style>
 <?php if(!$manage):?><script defer nonce="<?=$nonce?>" src="explore.js"></script><?php endif?>
 <nav><a href="./">← Apostle Paul Gospel</a><a href="<?=$manage?'panel.php':'community.php?social=feed'?>"><?=$manage?'Publishing panel':'Community'?></a></nav>
@@ -139,21 +162,34 @@ p{white-space:pre-wrap}.clock{font-weight:600;color:#805620}.stats{display:grid;
 <div class="row"><button class="alt" name="action" value="draft">Save privately</button><button name="action" value="publish">Publish</button><?php if($edit):?><a href="?manage=1">Cancel</a><?php endif?></div></form></section>
 <a href="ministry.php">View public schedule ↗</a>
 <?php else:?>
+<script nonce="<?=$nonce?>">try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}</script>
+<div id="hub">
+<div class="row" role="group" aria-label="Browse ministry">
+<button data-filter="all" aria-pressed="true">All</button>
+<button data-filter="schedule" aria-pressed="false">Schedule</button>
+<button data-filter="replays" aria-pressed="false">Replays</button>
+</div>
+<label for="findEvent" hidden>Search events and replays</label>
+<input id="findEvent" type="search" placeholder="Search events and replays" maxlength="120">
+<a href="notifications.html#device">Manage device alerts →</a>
+<p id="results" role="status"></p>
+</div>
+<section id="emptyView" hidden><h2></h2><p></p><a href="./#videos">Browse videos →</a></section>
 <div class="row"><a href="community.php?social=feed&amp;kind=Prayer%20request">Prayer requests</a><a href="community.php?social=feed&amp;kind=Testimony">Testimonies</a><a href="./#reminders">Daily reminders</a></div>
 <?php endif?>
-<?php if(!$rows):?><section><h2>No events scheduled yet</h2><p>Upcoming broadcasts and announcements will appear here.</p><a href="./#teachings">Explore teachings →</a></section><?php endif?>
+<?php if($manage&&!$rows):?><section><h2>No events scheduled yet</h2><p>Upcoming broadcasts and announcements will appear here.</p><a href="./#teachings">Explore teachings →</a></section><?php endif?>
 <?php foreach($rows as $row):$id=$row['id'];$announcement=$row['kind']==='Announcement';?>
 <section id="event-<?=$id?>" data-start="<?=$row['start']?>" data-end="<?=$row['finish']?>" data-type="<?=$row['kind']?>">
 <small><?=e($row['kind'])?><?=$manage?($row['visible']?' · Published':' · Private'):''?></small>
 <h2><?=e($row['title'])?></h2>
 <?php if(!$announcement||$manage):?><div><?=date('D j M Y, g:i a',$row['start'])?> – <?=date('j M g:i a',$row['finish'])?> WAT</div><div class="local"></div><p class="clock"></p><?php endif?>
-<p><?=e($row['details'])?></p>
+<p class="description"><?=e($row['details'])?></p>
 <?php if($manage):?><div class="row"><a href="?manage=1&amp;edit=<?=$id?>#editor">Edit</a>
 <?php if($row['visible']):?><form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=$id?>"><button name="action" value="hide" class="alt">Unpublish</button></form><?php endif?></div>
 <?php else:?>
 <div class="row">
 <?php if($row['video']):?><button data-video="<?=e($row['video'])?>">Open player</button><a href="https://youtu.be/<?=e($row['video'])?>" rel="noopener" target="_blank">YouTube ↗</a><?php endif?>
-<?php if(!$announcement&&$row['finish']>$now):?><a href="?calendar=<?=$id?>">Add to calendar</a><?php endif?>
+<?php if(!$announcement&&$row['finish']>$now):?><a href="?calendar=<?=$id?>">Calendar reminder · 15 min</a><?php endif?>
 <button class="alt share">Share</button></div>
 <?php if($row['kind']==='Broadcast'):?>
 <details class="room" data-room="<?=$id?>" data-source="<?=e($row['video'])?>">
@@ -176,16 +212,24 @@ if(kind){
  kind.onchange();
 }
 function metric(key){fetch('?metric='+key,{method:'POST',headers:{'X-APG':'1'},keepalive:true}).catch(()=>{})}
+function closePlayer(section){
+ section.querySelector('iframe')?.remove();
+ const b=section.querySelector('[data-video]');
+ if(b)b.setAttribute('aria-expanded','false');
+}
 const sections=document.querySelectorAll('[data-start]');
 for(const section of sections){
  const local=section.querySelector('.local');
  if(local&&!kind)local.textContent='Your time · '+new Date(section.dataset.start*1000).toLocaleString();
  const btn=section.querySelector('[data-video]');
+ if(btn)btn.setAttribute('aria-expanded','false');
  if(btn)btn.onclick=()=>{
+ if(section.querySelector('iframe')){closePlayer(section);tick();return}
+ for(const other of sections)if(other!==section)closePlayer(other);
  const frame=document.createElement('iframe');
  frame.title=section.querySelector('h2').textContent;frame.allowFullscreen=true;frame.allow='autoplay; encrypted-media; picture-in-picture';
- frame.src='https://www.youtube-nocookie.com/embed/'+btn.dataset.video+'?autoplay=1';
- section.querySelector('.row').before(frame);btn.remove();metric('broadcast');
+ frame.src='https://www.youtube-nocookie.com/embed/'+btn.dataset.video+'?autoplay=1&playsinline=1';
+ section.querySelector('.row').before(frame);btn.setAttribute('aria-expanded','true');tick();metric('broadcast');
  };
  const share=section.querySelector('.share');
  if(share)share.onclick=async()=>{
@@ -242,15 +286,75 @@ for(const room of document.querySelectorAll('.room')){
  room.ontoggle=()=>{clearTimeout(timer);if(room.open)refresh()};
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&room.open)refresh();else clearTimeout(timer)});
 }
+const hub=document.querySelector('#hub'),search=document.querySelector('#findEvent');
+let filter='all';
+const records=Array.from(sections,section=>({
+ section,start:Number(section.dataset.start),end:Number(section.dataset.end),type:section.dataset.type,
+ text:[section.querySelector('h2'),section.querySelector('.description')].map(x=>x.textContent).join(' ').toLowerCase()
+}));
+function duration(seconds){
+ const d=Math.floor(seconds/86400);
+ return (d?d+'d ':'')+[Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
+}
 function tick(){
- for(const section of sections){
- const now=Math.floor(Date.now()/1000),left=section.dataset.start-now,ended=section.dataset.end<=now;
- if(!kind&&ended&&section.dataset.type!=='Broadcast'){section.hidden=true;continue}
- const clock=section.querySelector('.clock');
- if(clock)clock.textContent=ended?(section.dataset.type==='Broadcast'?'Broadcast ended · Replay link':'Ended'):left<=0?'Scheduled time now':'Starts in '+Math.floor(left/86400)+'d '+Math.floor(left/3600%24)+'h '+Math.floor(left/60%60)+'m '+left%60+'s';
- const play=section.querySelector('[data-video]');
- if(play)play.textContent=ended?'Open replay':left>0?'Open waiting room':'Watch broadcast';
+ const now=Math.floor(Date.now()/1000),term=search?.value.trim().toLowerCase()||'';
+ let shown=0;
+ for(const {section,start,end,type,text} of records){
+   const left=start-now,ended=end<=now,replay=ended&&type==='Broadcast';
+   const phase=ended?'past':left>0?'upcoming':'now';
+   const visible=kind||((!ended||replay)&&(filter==='all'||(filter==='replays'?replay:!ended))&&text.includes(term));
+   if(!visible&&filter==='schedule'&&replay&&section.dataset.phase==='now'&&(section.querySelector('iframe')||section.querySelector('.room[open]'))){
+     choose('all');return;
+   }
+   if(!visible){
+     if(!section.hidden)section.hidden=true;
+     if(section.querySelector('iframe'))closePlayer(section);
+     const room=section.querySelector('.room');if(room?.open)room.open=false;
+     continue;
+   }
+   shown++;if(section.hidden)section.hidden=false;
+   if(section.dataset.phase!==phase)section.dataset.phase=phase;
+   const clock=section.querySelector('.clock');
+   if(clock){
+     const label=ended?(replay?'Replay · Broadcast ended':'Ended'):left<=0?(type==='Broadcast'?'Scheduled now · Check YouTube for live status':'Happening now'):(left<=900?'Starting soon · ':'Starts in ')+duration(left);
+     if(clock.textContent!==label)clock.textContent=label;
+   }
+   const calendar=section.querySelector('a[href^="?calendar="]');
+   if(calendar)calendar.hidden=left<=0;
+   const play=section.querySelector('[data-video]');
+   if(play){
+     const label=section.querySelector('iframe')?'Close player':ended?'Open replay':left>0?'Open waiting room':'Watch broadcast';
+     if(play.textContent!==label)play.textContent=label;
+   }
+ }
+ if(!hub)return;
+ const empty=document.querySelector('#emptyView'),results=document.querySelector('#results');
+ const summary=shown?shown+(shown===1?' result':' results'):'';
+ if(summary!==results.textContent)results.textContent=summary;
+ empty.hidden=shown>0;
+ if(!shown){
+   const reason=term?"search":filter;
+   if(empty.dataset.reason===reason)return;
+   empty.dataset.reason=reason;
+   empty.querySelector('h2').textContent=term?'No matches':filter==='replays'?'No replays yet':'No events scheduled yet';
+   empty.querySelector('p').textContent=term?'Try another search or choose All.':filter==='replays'?'Past broadcasts will appear here when their scheduled time ends.':'Turn on device alerts to hear about upcoming broadcasts.';
  }
 }
+function choose(value){
+ filter=value;
+ for(const button of hub.querySelectorAll('[data-filter]'))button.setAttribute('aria-pressed',String(button.dataset.filter===filter));
+ tick();
+}
+if(hub){
+ for(const button of hub.querySelectorAll('[data-filter]'))button.onclick=()=>choose(button.dataset.filter);
+ search.oninput=tick;
+ function followLink(){
+  if(location.hash==='#replays'){search.value='';choose('replays');return}
+  if(!/^#event-\d+$/.test(location.hash))return;
+  search.value='';choose('all');document.getElementById(location.hash.slice(1))?.scrollIntoView();
+ }
+ window.addEventListener('hashchange',followLink);followLink();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 tick();setInterval(tick,1000);
 </script></html>
