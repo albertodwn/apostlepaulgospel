@@ -98,4 +98,4 @@ $('#share').onclick=async()=>{
  try{if(navigator.share)await navigator.share({title:document.title,url});else{await navigator.clipboard.writeText(url);$('#notice').textContent='Profile link copied.'}}
  catch(e){if(e.name!=='AbortError')$('#notice').textContent=url}
 }
-</script></body></html>
+</script><script src="explore.js"></script></body></html>
