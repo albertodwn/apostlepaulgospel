@@ -1,0 +1,110 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Albums · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}body{--ink:#142340;--paper:#faf7ef;--gold:#805423;--line:#ded5c6;--card:white;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui;max-width:1060px;margin:auto;padding:24px 5% 70px;overflow-wrap:anywhere}
+.dark{--ink:#fcf7ed;--paper:#0c1628;--gold:#efca88;--line:#384662;--card:#172540;color-scheme:dark}
+nav,.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}nav{justify-content:space-between;padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:24px}
+a{color:var(--gold);text-underline-offset:4px}nav a:first-child{font:bold 20px Georgia;text-decoration:none}
+h1,h2{font:normal clamp(32px,5vw,52px)/1.08 Georgia;margin:14px 0}h2{font-size:28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:22px;margin:24px 0}
+.grid a{color:inherit;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:19px;padding:14px}
+.art{position:relative;overflow:hidden;aspect-ratio:1;display:grid;place-items:center;background:radial-gradient(circle at 50% 48%,#f3cf8b 0 17%,transparent 17.5%),repeating-radial-gradient(circle at 50% 48%,#273755 0 3px,#172542 4px 7px);border-radius:12px;color:#142340;font:38px Georgia}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+header{display:grid;grid-template-columns:32% minmax(0,1fr);gap:28px;align-items:center;margin:20px 0;padding:clamp(18px,4vw,40px);background:linear-gradient(120deg,#344362,#10203b);color:#fff9ec;border-radius:24px}
+small{letter-spacing:.12em;color:#f2cb89;font-weight:bold}
+button{font:inherit;color:inherit;padding:11px 16px;cursor:pointer;border-radius:28px;background:transparent;border:1px solid #ffffff66}
+.primary{background:#efc887;color:#142340;font-weight:650}
+.track{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:16px 8px}
+.track[aria-current=true]{color:var(--gold);font-weight:bold;background:var(--card)}
+audio{width:100%;margin:14px 0}
+#notice:empty{display:none}
+@media(max-width:600px){header{display:block}header .art{max-width:205px;margin:4px auto 20px}nav a:first-child{font-size:17px}.row button{font-size:14px}}
+</style></head>
+<body><nav><a href="./#music">← Apostle Paul Gospel</a><a href="radio.html">Gospel Radio ↗</a></nav>
+<main>Loading albums…</main>
+<script>
+const main=document.querySelector('main'),albums=new Map(),audio=new Audio();
+audio.controls=true;audio.preload='none';
+try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
+function add(parent,tag,text='',style=''){
+ const el=document.createElement(tag);el.className=style;el.textContent=text;parent.append(el);return el
+}
+function link(parent,label,url){const a=add(parent,'a',label);a.href=url;return a}
+function art(parent,record){
+ const box=add(parent,'div','✝','art');
+ const cover=record.tracks.find(t=>t.cover);
+ if(cover){const img=add(box,'img');img.alt='';img.onerror=()=>img.remove();img.src='panel.php?cover='+encodeURIComponent(cover.id)}
+}
+function info(record){
+ const n=record.tracks.length;
+ return record.date.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'Africa/Lagos'})+' · '+n+(n===1?' track':' tracks')
+}
+function render(){
+ audio.onended=audio.onerror=audio.onplay=audio.onpause=null;
+ audio.pause();audio.removeAttribute('src');audio.load();main.replaceChildren();
+ const record=albums.get(location.hash.slice(1));
+ document.title=(record?.title||'Albums')+' · Apostle Paul Gospel';
+ if(!record){
+  add(main,'h1','Albums');
+  if(location.hash)add(main,'p','This album is unavailable.');
+  if(!albums.size){add(main,'p','The first album will appear here when its tracks are published.');link(main,'Browse Music ↗','./#music');return}
+  const grid=add(main,'div','','grid');
+  for(const a of [...albums.values()].sort((a,b)=>b.date-a.date)){
+   const card=link(grid,'','#'+a.key);art(card,a);add(card,'h2',a.title);add(card,'div',info(a))
+  }
+  return
+ }
+ link(main,'← All albums','albums.html');
+ const header=add(main,'header');art(header,record);
+ const text=add(header,'div');add(text,'small','GOSPEL ALBUM');add(text,'h1',record.title);
+ add(text,'p',info(record));
+ const row=add(text,'div','','row'),play=add(row,'button','▶ Play album','primary'),share=add(row,'button','Share album');
+ const notice=add(text,'p');notice.role='status';notice.id='notice';
+ share.onclick=async()=>{
+  const url=location.href;
+  try{if(navigator.share)await navigator.share({url,title:record.title});else{await navigator.clipboard.writeText(url);notice.textContent='Album link copied.'}}
+  catch(e){if(e.name!=='AbortError')notice.textContent=url}
+ };
+ const now=add(main,'h2');now.setAttribute('aria-live','polite');main.append(audio);
+ const {tracks}=record;let current=0;
+ const buttons=tracks.map((t,i)=>{
+  const btn=add(main,'button','','track');
+  add(btn,'span',String(t.album.number).padStart(2,'0'));add(btn,'span',t.title);add(btn,'span','▶');
+  btn.onclick=()=>i===current&&!audio.paused?audio.pause():start(i);
+  return btn
+ });
+ function paint(){
+  now.textContent=(audio.paused?'Selected · ':'Playing · ')+tracks[current].title;
+  play.textContent=audio.ended?'Replay album':audio.paused?(audio.currentTime?'Resume':'▶ Play album'):'Pause';
+  buttons.forEach((b,i)=>{b.setAttribute('aria-current',String(i===current));b.lastChild.textContent=i===current&&!audio.paused?'Ⅱ':'▶'})
+ }
+ function start(i,autoplay=true){
+  notice.textContent='';
+  if(i!==current||!audio.hasAttribute('src')||audio.error||audio.ended)audio.src='panel.php?media='+encodeURIComponent(tracks[i].id);
+  current=i;paint();
+  if(autoplay)audio.play().catch(e=>{if(e.name!=='AbortError'&&current===i)notice.textContent='Playback paused. Press play to retry or choose another track.'})
+ }
+ play.onclick=()=>audio.paused?start(audio.ended?0:current):audio.pause();
+ audio.onplay=audio.onpause=paint;
+ audio.onended=()=>{if(current+1<tracks.length)start(current+1);else paint()};
+ audio.onerror=()=>{if(audio.hasAttribute('src'))notice.textContent='This recording is unavailable. Try another track.'};
+ start(0,false);
+}
+async function load(){
+ const r=await fetch('panel.php?feed=1',{cache:'no-store'});if(!r.ok)throw Error();
+ for(const t of await r.json()){
+  if(t.type!=='Music'||!t.album)continue;
+  const {key,title}=t.album;
+  if(!albums.has(key))albums.set(key,{key,title,tracks:[]});
+  albums.get(key).tracks.push(t)
+ }
+ for(const a of albums.values()){
+  a.tracks.sort((x,y)=>x.album.number-y.album.number);
+  const date=a.tracks.find(t=>t.album.date)?.album.date;
+  a.date=date?new Date(date+'T12:00:00+01:00'):new Date(Math.min(...a.tracks.map(t=>t.date))*1000)
+ }
+ window.onhashchange=()=>{render();window.scrollTo(0,0)};render()
+}
+load().catch(()=>{main.textContent='Could not load albums. ';add(main,'button','Try again','primary').onclick=()=>location.reload()})
+</script></body></html>
