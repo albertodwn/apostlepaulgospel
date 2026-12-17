@@ -69,6 +69,11 @@ $security=guard($uid);
 if(!$me||$security['blocked']||(int)$security['version']!==(int)($_SESSION['memberVersion']??0)){
  $uid=0;$me=false;unset($_SESSION['memberId'],$_SESSION['memberVersion'],$_SESSION['memberExpiry'],$_SESSION['newCode']);
 }else $_SESSION['memberExpiry']=time()+86400;
+if(is_file(__DIR__.'/push.php')){
+ define('APG_PUSH',true);require_once __DIR__.'/push.php';
+ if($_SERVER['REQUEST_METHOD']==='POST'||isset($_GET['centre']))pushLater();
+}
+if(isset($_GET['push'])&&function_exists('pushApi'))pushApi($uid,(int)$security['version'],$csrf);
 // Broadcast comments share the publication review queue, scoped to one scheduled video.
 function roomKey($event){return 'broadcast-'.$event['id'].'-'.$event['video'];}
 if(isset($_GET['broadcast'])){
@@ -422,6 +427,10 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
   teamLog($action.' publication comment',(string)$nid);back('Review saved.');
  }
  if($action==='logout'){
+  if(isset($_SESSION['pushDevice'])&&function_exists('pushQuery')){
+    try{pushQuery('DELETE FROM devices WHERE device=?',$_SESSION['pushDevice']);}catch(Throwable $e){}
+    unset($_SESSION['pushDevice']);
+  }
   unset($_SESSION['memberId'],$_SESSION['memberExpiry'],$_SESSION['communityToken'],$_SESSION['newCode'],$_SESSION['memberVersion']);
   session_regenerate_id(true);back('Signed out of Community.');
  }
