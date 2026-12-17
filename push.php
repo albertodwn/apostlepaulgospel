@@ -1,5 +1,11 @@
 <?php
 declare(strict_types=1);
+if(!defined('APG_PUSH')&&PHP_SAPI!=='cli'&&isset($_GET['timer'])){
+ header('Content-Type: text/plain; charset=UTF-8');
+ header('Cache-Control: no-store');
+ $last=(int)@file_get_contents(dirname(__DIR__).'/.apg-content/push-timer.stamp');
+ exit($last>time()-360?'Scheduled check completed within the past six minutes.':'No scheduled check recorded in the past six minutes.');
+}
 // Keep subscription endpoints and VAPID keys outside both the site and member exports.
 if(!defined('APG_PUSH') && PHP_SAPI!=='cli'){http_response_code(404);exit;}
 function pushStore(){
@@ -82,10 +88,11 @@ function pushApi($uid,$epoch,$csrf){
  exit('{}');
 }
 function pushRun(){
+ $accepted=0;$retry=0;$expired=0;
  $dir=dirname(__DIR__).'/.apg-content';
- if(!is_file("$dir/push.sqlite"))return;
+ if(!is_file("$dir/push.sqlite"))return 'No subscriptions yet';
  $lock=fopen("$dir/push.lock",'c');
- if(!$lock||!flock($lock,LOCK_EX|LOCK_NB))return;
+ if(!$lock||!flock($lock,LOCK_EX|LOCK_NB))return 'Another check is running';
  $db=new PDO("sqlite:$dir/community.sqlite");
  $now=time();$latest=0;
  foreach(glob("$dir/*.json") as $f){
@@ -95,7 +102,13 @@ function pushRun(){
  }
  if($db->query("SELECT 1 FROM sqlite_master WHERE name='calendar_items'")->fetchColumn()){
    foreach($db->query("SELECT * FROM calendar_items WHERE visible=1 AND finish>$now AND (kind<>'Announcement' OR start<=$now)") as $e){
-     $latest=max($latest,(int)$e['changed'],$e['start']<=$now?(int)$e['start']:0);
+     $start=(int)$e['start'];
+     $due=$start<=$now?$start:0;
+     // Match the notification centre's upcoming and live phases.
+     if($start>$now&&$start-$now<=900&&in_array($e['kind'],['Event','Broadcast'],true)){
+       $due=$start-900;
+     }
+     $latest=max($latest,(int)$e['changed'],$due);
    }
  }
  $personal=$db->prepare('SELECT max(t) FROM (SELECT max(stamp) t FROM notices WHERE uid=? AND opened=0 UNION ALL SELECT max(stamp) FROM letters WHERE dst=? AND opened=0)');
@@ -110,8 +123,12 @@ function pushRun(){
    if(in_array($status,[404,410],true))pushQuery('DELETE FROM devices WHERE endpoint=?',$url);
    elseif($status>=200&&$status<300)pushQuery('UPDATE devices SET stamp=?,retry=0 WHERE endpoint=?',$stamp,$url);
    else pushQuery('UPDATE devices SET retry=? WHERE endpoint=?',$now+300,$url);
+   if($status>=200&&$status<300)$accepted++;
+   elseif(in_array($status,[404,410],true))$expired++;
+   else $retry++;
    if(microtime(true)>$until)break;
  }
+ return "Accepted $accepted, retry $retry, expired $expired";
 }
 function pushLater(){
  if(!is_file(dirname(__DIR__).'/.apg-content/push.sqlite'))return;
@@ -124,4 +141,14 @@ function pushLater(){
    }catch(Throwable $e){error_log('APG push check failed');}
  });
 }
-if(PHP_SAPI==='cli'&&!defined('APG_PUSH')){umask(0077);pushRun();}
+if(PHP_SAPI==='cli'&&!defined('APG_PUSH')){
+ umask(0077);
+ try{
+   $summary=pushRun();
+   $checked=time();
+   echo gmdate('c',$checked).' '.$summary.PHP_EOL;
+   if($summary!=='Another check is running'){
+     file_put_contents(dirname(__DIR__).'/.apg-content/push-timer.stamp',(string)$checked,LOCK_EX);
+   }
+ }catch(Throwable $e){fwrite(STDERR,"Scheduled alert check failed. Check PHP extensions and private storage.\n");exit(1);}
+}
