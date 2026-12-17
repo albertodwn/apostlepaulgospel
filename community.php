@@ -12,6 +12,7 @@ ini_set('session.use_strict_mode','1');
 session_name('APGEditor');
 session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Strict']);
 define('APG_TEAM',true);require_once __DIR__.'/team.php';
+$mailPath=$dir.'/member-smtp.secret';
 $reviewRole=isset($_GET['review'])?(teamCurrent()['role']??''):'';
 $mod=in_array($reviewRole,['Owner','Moderator'],true);
 $ownerReview=$reviewRole==='Owner';
@@ -271,7 +272,8 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
   $label=$purpose==='verify'?'verify your email':'reset your password';
   $body="Use this code to $label on Apostle Paul Gospel within 15 minutes.\n\n$raw\n\nIf you did not request this, ignore this message. Never share this code.";
   queryDb('INSERT OR REPLACE INTO codes VALUES(?,?,?,?,?)',$id,$purpose,hash('sha256',$raw),$address,time()+900);
-  $ok=function_exists('mail')&&@mail($address,'Apostle Paul Gospel account code',$body,'From: Apostle Paul Gospel <noreply@apostlepaulgospel.online>');
+  global $mailPath;
+  $ok=is_file($mailPath)?memberSMTP((string)@file_get_contents($mailPath),$address,$body):function_exists('mail')&&@mail($address,'Apostle Paul Gospel account code',$body,'From: Apostle Paul Gospel <noreply@apostlepaulgospel.online>');
   if(!$ok)queryDb('DELETE FROM codes WHERE uid=? AND purpose=?',$id,$purpose);
   if($purpose==='verify')back($ok?'Check your inbox and enter the verification code below.':'Email delivery is unavailable. Keep your private recovery code.');
   back($result);
@@ -280,6 +282,62 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
   return is_string($pw)&&strlen($pw)>=12&&strlen($pw)<=72&&!str_contains($pw,chr(0));
  }
  $ip=$_SERVER['REMOTE_ADDR']??'local';
+ define('APG_MAILBOX','contact@apostlepaulgospel.online');
+ function mailExchange($stream,$line,$expected){
+   if($line!==null){
+     $bytes=$line."\r\n";
+     if(fwrite($stream,$bytes)!==strlen($bytes))throw new RuntimeException();
+   }
+   for($i=0;$i<60;$i++){
+     $reply=fgets($stream,1024);
+     if(!$reply||!str_ends_with($reply,"\n")||!in_array((int)substr($reply,0,3),$expected,true))throw new RuntimeException();
+     if(($reply[3]??'')===' ')return;
+     if(($reply[3]??'')!=='-')break;
+   }
+   throw new RuntimeException();
+ }
+ function memberSMTP($password,$address=null,$body=null){
+   $stream=null;
+   try{
+     $ctx=stream_context_create(['ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'peer_name'=>'smtp.hostinger.com']]);
+     $stream=@stream_socket_client('ssl://smtp.hostinger.com:465',$errno,$error,8,STREAM_CLIENT_CONNECT,$ctx);
+     if(!$stream)return false;
+     stream_set_timeout($stream,8);
+     mailExchange($stream,null,[220]);
+     mailExchange($stream,'EHLO apostlepaulgospel.online',[250]);
+     mailExchange($stream,'AUTH LOGIN',[334]);
+     mailExchange($stream,base64_encode(APG_MAILBOX),[334]);
+     mailExchange($stream,base64_encode($password),[235]);
+     if($address!==null){
+       mailExchange($stream,'MAIL FROM:<'.APG_MAILBOX.'>',[250]);
+       mailExchange($stream,'RCPT TO:<'.$address.'>',[250,251]);
+       mailExchange($stream,'DATA',[354]);
+       $headers=['From: Apostle Paul Gospel <'.APG_MAILBOX.'>','To: <'.$address.'>',
+         'Subject: Apostle Paul Gospel account code','Date: '.gmdate(DATE_RFC2822),
+         'Message-ID: <'.bin2hex(random_bytes(16)).'@apostlepaulgospel.online>',
+         'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64'];
+       mailExchange($stream,implode("\r\n",$headers)."\r\n\r\n".chunk_split(base64_encode(str_replace("\n","\r\n",$body))).'.',[250]);
+     }
+     @fwrite($stream,"QUIT\r\n");
+     return true;
+   }catch(Throwable $e){return false;}
+   finally{if(is_resource($stream))fclose($stream);}
+ }
+ if($ownerReview&&in_array($action,['connectMail','disconnectMail'],true)){
+   limitAction('mailSetup:'.$ip,5);
+   if(!password_verify($_POST['current']??'',file_get_contents("$dir/admin.hash")))back('Check your administrator password.');
+   if($action==='disconnectMail'){
+     if(is_file($mailPath)&&!unlink($mailPath))back('Could not disconnect. Check storage permissions.');
+     back('Mailbox disconnected. The site will use its original PHP mail settings.');
+   }
+   $secret=$_POST['mailpass']??'';
+   if(!is_string($secret)||$secret===''||strlen($secret)>512||!memberSMTP($secret))back('Could not sign in to Hostinger Mail. Check the mailbox password and SMTP access. Settings unchanged.');
+   $temp=$mailPath.'.'.bin2hex(random_bytes(12));
+   if(file_put_contents($temp,$secret)!==strlen($secret)||!chmod($temp,0600)||!rename($temp,$mailPath)){
+     @unlink($temp);back('Mailbox sign-in worked but settings could not be saved.');
+   }
+   back('Hostinger Mail connected. Verify a member email to check inbox delivery.');
+ }
  if($ownerReview&&in_array($action,['suspend','restore'],true)){
    $target=(int)($_POST['member']??0);
    if(!one('SELECT id FROM members WHERE id=?',$target))back('Member unavailable.');
@@ -557,6 +615,16 @@ if(room){
 <?php if($mode!=='')exit;?>
 <?php if($mod):?>
 <?php if($ownerReview):?><nav><a href="#members">Members</a><a href="#backup">Backups</a><a href="#comments">Comments</a></nav>
+<section id="mail"><h2>Member email</h2>
+<p><b>contact@apostlepaulgospel.online</b></p>
+<p><?=is_file($mailPath)?'Hostinger SMTP configured. Reconnect here if you change the mailbox password.':'Using PHP mail. Connect Hostinger Mail for verification and password reset codes.'?></p>
+<p>Connecting checks the mailbox login without sending email. The server stores the mailbox password outside the public website, separately from community backups.</p>
+<form method="post"><?=$hidden?>
+<label>Website administrator password<input name="current" autocomplete="current-password" type="password" required></label>
+<label>Hostinger mailbox password<input name="mailpass" autocomplete="off" type="password" required></label>
+<button name="action" value="connectMail">Check and connect</button>
+<?php if(is_file($mailPath)):?><button name="action" value="disconnectMail" formnovalidate>Disconnect and use PHP mail</button><?php endif?>
+</form></section>
 <section id="members"><h2>Community members</h2>
 <?php $stats=one('SELECT count(*) AS total,coalesce(sum(s.blocked),0) AS paused FROM members m LEFT JOIN safeguards s ON m.id=s.uid');?>
 <p><?=h($stats['total']-$stats['paused'])?> active · <?=h($stats['paused'])?> suspended</p>
