@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Notifications · Apostle Paul Gospel</title>
+<link rel="manifest" href="/app.webmanifest"><title>Notifications · Apostle Paul Gospel</title>
 <style>
 *{box-sizing:border-box}body{--paper:#faf7ef;--ink:#112340;--gold:#82551b;--line:#d7cfbe;color:var(--ink);background:var(--paper);max-width:780px;margin:auto;padding:24px 5% 60px;padding-inline:min(5%,32px);font:16px/1.55 system-ui}
 .dark{--paper:#0b1629;--ink:#fff7eb;--gold:#f1c57f;--line:#3b4a62;color-scheme:dark}
@@ -17,6 +17,69 @@ footer details{margin-bottom:18px}summary{cursor:pointer;color:var(--gold)}
 </style>
 <header><a href="./">← Apostle Paul Gospel</a></header>
 <main><h1>Notifications</h1><div class="row"><b role="status" id="total">Checking for updates…</b><button disabled id="mark">Mark all alerts read</button></div></main>
+<section id="device" style="border:1px solid var(--line);padding:16px;border-radius:18px;margin-top:16px">
+<b>Device notifications</b>
+<p role="status" id="deviceState" style="margin:6px 0 12px">Checking this device…</p>
+<div class="row"><button hidden id="enablePush" style="background:#f1c57f;color:#112340">Turn on alerts</button>
+<button hidden id="tryPush">Send test alert</button><button hidden id="disablePush">Turn off</button></div>
+<small>New publications, events and community activity. Private messages stay inside the app.</small>
+</section>
+<script>
+(()=>{
+ const el=id=>document.getElementById(id),state=el('deviceState'),on=el('enablePush'),off=el('disablePush'),test=el('tryPush');
+ let reg,config;
+ function display(active,text){
+   on.hidden=active;off.hidden=test.hidden=!active;
+   state.textContent=text||(active?'Alerts are on for this device.':'Get alerts even when the app is closed.');
+ }
+ async function call(op,endpoint=''){
+   const r=await fetch('/community.php?push=1',op?{method:'POST',headers:{'X-CSRF':config.csrf},body:new URLSearchParams({op,endpoint})}:{cache:'no-store'});
+   if(!r.ok)throw Error();
+   const data=await r.json();
+   if(op&&data.login)throw Error();
+   return data;
+ }
+ async function start(){
+   if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches){
+     state.textContent='In Safari, tap Share → Add to Home Screen. Open Apostle Paul Gospel from that icon, sign in and return to Notifications.';return;
+   }
+   if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)){
+     state.textContent='This browser supports in-app updates only.';return;
+   }
+   config=await call();
+   if(config.login){state.innerHTML='<a href="community.php">Sign in to Community</a> to manage alerts.';return;}
+   if(!config.key)throw Error();
+   await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});
+   reg=await navigator.serviceWorker.ready;
+   const sub=await reg.pushManager.getSubscription();
+   display(!!(sub&&config.active&&Notification.permission==='granted'));
+   if(Notification.permission==='denied')state.textContent='Allow notifications in your device settings and reload this page.';
+ }
+ async function handle(op){
+   on.disabled=off.disabled=test.disabled=true;
+   try{
+     if(op==='on'){
+       if(await Notification.requestPermission()!=='granted'){state.textContent='Permission was not granted. Check notification settings on your device.';return;}
+       const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:config.key});
+       const result=await call(op,sub.endpoint);
+       if(!result.ok){await sub.unsubscribe();throw Error();}
+       display(true);
+     }else if(op==='off'){
+       const sub=await reg.pushManager.getSubscription();
+       if(sub)await sub.unsubscribe();
+       if(!(await call(op)).ok)throw Error();
+       display(false,'Alerts are off on this device.');
+     }else{
+       const r=await call(op);
+       state.textContent=r.wait?'Wait 30 seconds before testing again.':r.ok?'Test accepted. Check your device notifications.':'Test failed. Turn alerts off and back on to retry.';
+     }
+   }catch{state.textContent='Could not complete that request. Check your connection and sign-in, then reload.';}
+   finally{on.disabled=off.disabled=test.disabled=false;}
+ }
+ on.onclick=()=>handle('on');off.onclick=()=>handle('off');test.onclick=()=>handle('test');
+ start().catch(()=>state.textContent='Device alerts are unavailable right now. Reload to try again.');
+})();
+</script>
 <p id="status" role="status"></p><a href="community.php?social=messages" id="messages" hidden></a>
 <nav aria-label="Filter notifications"><button aria-pressed="true">All</button><button>Unread</button><button>Publications</button><button>Schedule</button><button>Community</button></nav>
 <div id="list"></div><div id="blank" hidden><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7M10 20q2 3 4 0M12 2v2"/></svg><strong></strong><p></p><a></a></div>
