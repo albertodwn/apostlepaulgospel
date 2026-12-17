@@ -106,7 +106,7 @@ $('#restart').onclick=()=>{if(ready){audio.currentTime=0;$('#message').textConte
 $('#all').onclick=()=>{historyView=false;paint()};$('#recent').onclick=()=>{historyView=true;paint()};$('#filter').onchange=paint;
 $('#clear').onclick=()=>{if(confirm('Clear all podcast history and saved positions in this browser?')){listened=false;audio.pause();log={};persist();paint();$('#message').textContent='History cleared.'}};
 $('#share').onclick=async()=>{
- const url=new URL('#'+current.id,location.href).href;
+ const url=new URL('publication.php?id='+encodeURIComponent(current.id),location.href).href;
  try{if(navigator.share)await navigator.share({title:current.title,url});else{await navigator.clipboard.writeText(url);$('#message').textContent='Episode link copied.'}}
  catch(e){if(e.name!=='AbortError')$('#message').textContent=url}
 };
