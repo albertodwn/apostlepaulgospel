@@ -81,6 +81,31 @@ function passage21($input){
  }
  return null;
 }
+function lyricText(){
+ $text=trim(str_replace(["\r\n","\r"],"\n",(string)($_POST['lyrics']??'')));
+ if(strlen($text)>48000||!preg_match('//u',$text)||substr_count($text,"\n")>=600)finish('Use up to 600 lines of lyrics.');
+ $timed=false;$plain=false;$last=-1;
+ foreach(explode("\n",$text) as $line){
+  $line=trim($line);
+  if($line==='')continue;
+  if(preg_match('/^\[(\d{1,3}):([0-5]\d)(\.\d{1,3})?\]\s*\S/u',$line,$m)){
+   $at=60000*(int)$m[1]+1000*(int)$m[2]+(int)round(1000*(float)($m[3]??0));
+   if($at<=$last)finish('Put lyric times in increasing order, one line per timestamp.');
+   $last=$at;$timed=true;
+  }else{
+   if(preg_match('/^\[\d+:/',$line))finish('Use [00:12.50] followed by a lyric line. Seconds must be below 60.');
+   $plain=true;
+  }
+ }
+ if($timed&&$plain)finish('Add a timestamp to each nonblank line or remove all timestamps for plain lyrics.');
+ return $text;
+}
+function lyricFields($text=''){?>
+<details><summary>Lyrics · Optional</summary>
+<label>Song lyrics<textarea rows="8" name="lyrics" maxlength="12000" placeholder="[00:03.00] First line&#10;[00:08.50] Next line"><?=esc($text)?></textarea></label>
+<small>Paste plain lyrics or start every line with [minutes:seconds] or [minutes:seconds.fraction]. Use increasing times for automatic scrolling. Only publish lyrics you have permission to share. Clear this field to remove lyrics.</small>
+</details>
+<?php }
 function albumData($id){
  $title=preg_replace('/\s+/u',' ',trim($_POST['albumName']??''));
  if($title==='')return null;
@@ -170,6 +195,14 @@ if(isset($_GET['daily'])){
  }
  exit('null');
 }
+if(isset($_GET['lyrics'])){
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $key=(string)$_GET['lyrics'];
+    $entry=validId($key)&&is_file("$dir/$key.json")?json_decode(file_get_contents("$dir/$key.json"),true):null;
+    if(!$entry||$entry['type']!=='Music'||stage($entry)!=='Published'||empty(trim($entry['lyrics']??''))){http_response_code(404);exit('null');}
+    exit(json_encode($entry['lyrics']));
+}
 if(isset($_GET['feed'])){
     header('Content-Type: application/json; charset=utf-8');
     $feed=array_values(array_filter(items(),fn($x)=>stage($x)==='Published'));
@@ -183,7 +216,7 @@ if(isset($_GET['feed'])){
             $weekly=$q->fetchAll(PDO::FETCH_KEY_PAIR);
         }catch(Throwable $e){$weekly=[];}
     }
-    foreach($feed as &$entry){unset($entry['series']['audio'],$entry['series']['pdf'],$entry['series']['video'],$entry['dataRef'],$entry['coverRef']);$entry['weekLikes']=(int)($weekly[$entry['id']]??0);}
+    foreach($feed as &$entry){if(!empty($entry['lyrics']))$entry['hasLyrics']=true;unset($entry['lyrics'],$entry['series']['audio'],$entry['series']['pdf'],$entry['series']['video'],$entry['dataRef'],$entry['coverRef']);$entry['weekLikes']=(int)($weekly[$entry['id']]??0);}
     unset($entry);
     exit(json_encode($feed));
 }
@@ -337,6 +370,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         if(!in_array($type,['Scripture','Teachings','Music','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
         $id=bin2hex(random_bytes(16));
+        $lyrics=$type==='Music'?lyricText():'';
         $album=$type==='Music'?albumData($id):null;
         $series=(!$mediaOnly&&!$daily&&$type==='Teachings')?sermonData($id):null;
         $category=trim($_POST['category']??'');
@@ -376,6 +410,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
         $row=compact('id','type','title','body','youtube','cover','category','excerpt')+['featured'=>isset($_POST['featured']),'date'=>$release,'live'=>$action!=='draft'];
         if($daily)$row['devotional']=$reading;
+        if($lyrics!=='')$row['lyrics']=$lyrics;
         if($album)$row['album']=$album;
         if($series)$row['series']=$series;
         if($dataRef!=='')$row['dataRef']=$dataRef;
@@ -384,6 +419,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $id=$_POST['id'];
         if(!is_file("$dir/$id.json"))finish('Item unavailable.');
         $row=json_decode(file_get_contents("$dir/$id.json"),true);
+        if($row['type']==='Music'&&isset($_POST['lyrics'])){
+            $text=lyricText();
+            if($text==='')unset($row['lyrics']);else $row['lyrics']=$text;
+        }
         if($row['type']==='Music'&&isset($_POST['albumName'])){
             $album=albumData($id);
             if($album)$row['album']=$album;else unset($row['album']);
@@ -581,7 +620,7 @@ foreach($all as $post){
 <?php if(!$mediaOnly):?><datalist id="seriesNames"><?php foreach(array_unique(array_column(array_column($all,'series'),'name')) as $name):?><option value="<?=esc($name)?>"></option><?php endforeach?></datalist>
 <div id="seriesFields"><?php sermonFields($all)?></div><?php endif?>
 <datalist id="albumNames"><?php foreach(array_unique(array_column(array_column($all,'album'),'title')) as $name):?><option value="<?=esc($name)?>"></option><?php endforeach?></datalist>
-<div id="albumFields" hidden><?php albumFields()?></div>
+<div id="albumFields" hidden><?php albumFields();lyricFields()?></div>
 <div id="devFields" hidden>
 <small>Today’s latest devotional appears on the homepage and Daily Walk until midnight in Lagos. Published entries remain in Teachings.</small>
 <label>Scripture reference · KJV<input name="reference" maxlength="60" placeholder="Romans 8:1-3"></label>
@@ -620,7 +659,7 @@ foreach($all as $post){
 <?php if($state==='Published'):?><a href="./#post-<?=esc($item['id'])?>">View on site ↗</a><?php endif?>
 <?php if(!$mediaOnly):?><form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=esc($item['id'])?>">
 <details><summary><?=$item['type']==='Music'?'Edit track &amp; album':'Edit text'?></summary>
-<?php if($item['type']==='Music')albumFields($item['album']??[]);?>
+<?php if($item['type']==='Music'){albumFields($item['album']??[]);lyricFields($item['lyrics']??'');}?>
 <label>Title<input name="title" value="<?=esc($item['title'])?>" maxlength="100"></label>
 <label><input type="checkbox" name="featured" value="1" <?=!empty($item['featured'])?'checked':''?>> Feature on homepage</label>
 <label>Category<input name="category" value="<?=esc($item['category']??'')?>" maxlength="40"></label>
@@ -656,7 +695,7 @@ function adapt(){
  const daily=type==='Devotional';
  const album=document.querySelector('#albumFields');
  album.hidden=type!=='Music';
- album.querySelectorAll('input').forEach(el=>el.disabled=album.hidden);
+ album.querySelectorAll('input,textarea').forEach(el=>el.disabled=album.hidden);
  const series=document.querySelector('#seriesFields');
  if(series){series.hidden=type!=='Teachings';series.querySelectorAll('input,select').forEach(el=>el.disabled=series.hidden)}
  document.querySelector('#devFields').hidden=!daily;
