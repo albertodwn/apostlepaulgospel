@@ -209,6 +209,68 @@ body:has(#player[open]){overflow:hidden}
  #searchBox #bell{margin:0}
 }
 @media(max-width:360px){#shortcuts a{font-size:11px}#searchBox #finder{font-size:16px;padding-inline:8px}}
+.collection{--surface:#fffefa;--muted:#605c56;--tint:#f1eadb;margin:20px 0 48px;overflow-wrap:anywhere}
+.dark .collection{--surface:#152440;--muted:#d0d7e4;--tint:#20304e}
+.collection .heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin:22px 0}
+.collection h1{font:normal clamp(35px,5vw,54px)/1.05 Georgia;letter-spacing:-1px;margin:4px 0}
+.collection small{font:700 11px/1.5 system-ui;letter-spacing:.1em;color:var(--accent)}
+.collection .heading a,.collection .studyLinks button{display:inline-flex;align-items:center;background:var(--surface);padding:10px 14px}
+.collection .row{gap:8px}
+.collection .heading a:first-child,.collection .studyLinks [aria-pressed=true]{background:#112340;color:#fff9ec;border-color:#334967}
+.dark .collection .heading a:first-child,.dark .collection .studyLinks [aria-pressed=true]{background:#f1c57f;color:#112340}
+.collection article,.collection .posts article:first-child{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 5px 18px #11234006}
+.collection article[hidden]{display:none}
+.collection .posts{margin:18px 0 32px}
+.collection h3{font:normal 25px/1.2 Georgia;letter-spacing:-.4px;margin:9px 0}
+.collection article p{color:var(--muted);line-height:1.65;margin:10px 0 16px}
+.collection .discuss{border-top:1px solid var(--line);padding-top:6px;margin-top:16px}
+.collection .discuss a{color:var(--accent);border:none;padding:12px 0;display:inline-flex;align-items:center}
+.collection .gallery article>img,.collection .gallery article>.artwork{margin:0 auto 18px;display:block;width:100%;max-width:340px;object-fit:contain;background-color:var(--tint)}
+.collection .gallery article>.artwork{display:flex;padding:18px;text-align:center}
+.collection .Books article>img,.collection .Books article>.artwork{width:66%;max-width:185px;box-shadow:4px 6px 15px #101e3830}
+.collection .Music article>.artwork{background:radial-gradient(circle,#f4cf8e 0 18%,transparent 18.5%),repeating-radial-gradient(circle,#15233e 0 5px,#344664 6px 8px);color:#142440}
+.collection .trackTools{justify-content:flex-start;gap:6px}
+.collection .trackTools button{font-size:13px;padding:8px 11px}
+.collection .playButton{width:100%;background:#f1c57f;color:#112340;margin:8px 0}
+.collection .release{padding:clamp(20px,4vw,40px);background:linear-gradient(125deg,#182a48,#112340);color:#fff8ed}
+.collection .release p{color:#e6e9f2}.collection .release small,.collection .release a{color:#f1c57f}
+.collection .release .artwork.Music{box-shadow:0 8px 24px #0004}
+.collection .release .artwork.Books{display:flex;align-items:center;text-align:center;color:#ffe2a1;border:6px double #ecba77}
+.collection .release h2{font-size:clamp(28px,4vw,42px)}
+.collection .videoPoster,.collection .Videos video,.collection .Videos iframe{position:relative;display:grid;place-items:center;overflow:hidden;padding:0;width:100%;aspect-ratio:16/9;min-height:0;border:0;border-radius:14px;margin:0 0 16px;background:repeating-radial-gradient(circle at 84% 90%,transparent 0 17px,#f1c57f30 18px,transparent 19px),radial-gradient(circle at 70% 30%,#485c7c,#112340)}
+.collection .Videos iframe[hidden]{display:none}
+.collection .videoPoster img{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0;margin:0}
+.collection .videoPoster span{position:relative;background:#f1c57f;color:#112340;padding:12px 18px;border-radius:28px;box-shadow:0 3px 18px #0005}
+.collection .videoPoster:hover span{background:#ffdd9e}
+.collection .Videos article:only-child{width:100%;max-width:820px;margin:auto}
+.collection .Videos .row>*{padding:10px 13px}
+.collection .Videos .row button:first-child{background:var(--ink);color:var(--paper)}
+.collection .studyGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.collection .studyGrid article{display:flex;flex-direction:column;padding:22px;position:relative;overflow:hidden}
+.collection .studyGrid article[hidden]{display:none}
+.studyGrid article:before{content:'';position:absolute;inset:0 0 auto;height:4px;background:var(--stripe)}
+.studyGrid article[data-topic=Faith]{--stripe:#be863b}
+.studyGrid article[data-topic=Hope]{--stripe:#568e83}
+.studyGrid article[data-topic=Love]{--stripe:#bc6861}
+.studyGrid article[data-topic=Purpose]{--stripe:#7387b5}
+.collection .studyGrid button{align-self:start;margin-top:auto;color:var(--accent);background:var(--paper)}
+.collection .studyLinks{margin-top:16px;gap:6px}
+.collection .posts summary{font-weight:650}
+.collection .browse{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.collection .browse select{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px;max-width:100%}
+.collection .browse span{font-size:14px;color:var(--muted)}
+@media(max-width:620px){
+ .collection .heading{gap:10px;margin:16px 0}
+ .collection .heading a,.collection .studyLinks button{font-size:13px;padding:8px 11px}
+ .collection .heading .row{gap:6px}
+ .collection .release .artwork.Music{max-width:155px}
+ .collection .release .artwork.Books{max-width:140px}
+ .collection .Videos article{padding:12px}
+ .collection .Videos .row{gap:5px}
+ .collection .Videos .row>*{font-size:13px;padding:9px 10px}
+ .collection .studyGrid{grid-template-columns:1fr}
+ .collection .studyLinks button{flex:auto;justify-content:center}
+}
 </style>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
 <script src="lyrics.js"></script><script>
@@ -321,7 +383,7 @@ function search(){
  }));
  readings.forEach((r,n)=>{
   if(r.slice(0,3).join(' ').toLowerCase().includes(q))hit(r[0]+' · '+r[1],()=>{go(0);read(n)});
-  if(r[3]&&r.slice(3).join(' ').toLowerCase().includes(q))hit('Teachings · '+r[3],()=>{go(1);view.querySelectorAll('.grid article')[n].scrollIntoView()});
+  if(r[3]&&r.slice(3).join(' ').toLowerCase().includes(q))hit('Teachings · '+r[3],()=>{go(1);view.querySelectorAll('.studyGrid article')[n].scrollIntoView()});
  });
  if(!posts.some(x=>x.type==='Music')&&'god sharpens god'.includes(q))hit('Music · God Sharpens God',()=>go(2));
  if(!posts.some(x=>x.type==='Books')&&'2nd birth'.includes(q))hit('Books · 2nd Birth',()=>go(3));
@@ -696,10 +758,56 @@ if(!page)view.innerHTML=`<div class="hero">${document.querySelector('#land').inn
 <div class="row"><button class="primary" id="timer" onclick="playing=!playing;render()">${playing?'Pause':'Play'} · ${left}s</button><button aria-label="Previous verse" onclick="read(i-1)">←</button><button aria-label="Next verse" onclick="read(i+1)">→</button><button aria-pressed="${saved.includes(i)}" onclick="save()">${saved.includes(i)?'Saved ✓':'Save'}</button><a href="bible.html#${ref.replace(/ (\d+):(\d+)$/, '-$1-$2').replaceAll(' ','_')}" style="color:#ffe2ad">Read chapter →</a></div></div>
 <section><h2>Read by theme</h2><div class="grid topics">${readings.slice(0,4).map(([name],n)=>tile(i%4===n&&i<4?n+4:n,name)).join('')}</div>
 <h2>Saved verses</h2><div class="grid">${saved.map(n=>tile(n,readings[n][1])).join('')||'Tap Save to keep a verse in this browser.'}</div></section>`;
-if(page===1)view.innerHTML='<section><small>Study the letters</small><h1>Teachings</h1><p><a href="series.html">Browse sermon series ↗</a></p><div class="grid">'+readings.map(([topic,ref,v,title,body],n)=>`<article><small>${topic}</small><h3>${title}</h3><p>${body}</p><button onclick="read(${n})">${ref} ↗</button></article>`).join('')+'</div></section>';
-if(page===2)view.innerHTML='<section><small>Afro-gospel</small><h1>Music</h1><p><a href="podcasts.html">Podcasts ↗</a> · <a href="albums.html">Browse albums ↗</a> · <a href="radio.html" target="_blank" rel="noopener">Listen to Gospel Radio ↗</a></p><article><small>Song in development</small><h2>God Sharpens God</h2><p>What sound does iron make when it meets iron? A song idea about the way we shape one another, told through Nigerian Pidgin and parables.</p><p>No recording is available yet.</p></article></section>';
-if(page===3)view.innerHTML='<section><small>Reading room</small><h1>Books</h1><div class="row"><a href="reader.html">My reading room ↗</a></div><article><small>Featured manuscript</small><h2>2nd Birth</h2><p>“Man is born, God is reborn.”</p><p>A collection of reflections on humility and spiritual renewal through parables.</p><p>The free PDF will appear here when published.</p></article></section>';
-if(page===4)view.innerHTML='<section class="videoList"><small>Watch &amp; share</small><h1>Videos</h1><article><h3>Gospel videos</h3><p id="emptyVideos">Loading videos…</p></article></section>';
+if(page){
+ view.replaceChildren();
+ const section=element(view,'section');section.className='collection';
+ const head=element(section,'div');head.className='heading';
+ const title=element(head,'div');
+ element(title,'small',['','Study the letters','Afro-gospel','Reading room','Watch & share'][page]);
+ element(title,'h1',pages[page]);
+ const links=element(head,'div');links.className='row';
+ function jump(label,url){const a=element(links,'a',label);a.href=url;return a}
+ if(page===1){
+  jump('Sermon series →','series.html');
+  const studies=element(section,'div');studies.id='studies';
+  element(studies,'h2','Scripture reflections');
+  const tabs=element(studies,'div');tabs.className='row studyLinks';
+  const cards=element(studies,'div');cards.className='grid studyGrid';
+  for(const topic of ['All',...new Set(readings.map(r=>r[0]))]){
+   const btn=element(tabs,'button',topic);
+   btn.setAttribute('aria-pressed',String(topic==='All'));
+   btn.onclick=()=>{
+    for(const b of tabs.children)b.setAttribute('aria-pressed',String(btn===b));
+    for(const card of cards.children)card.hidden=topic!=='All'&&card.dataset.topic!==topic
+   }
+  }
+  readings.forEach(([topic,ref,v,name,body],n)=>{
+   const card=element(cards,'article');card.dataset.topic=topic;
+   element(card,'small',topic);element(card,'h3',name);element(card,'p',body);
+   element(card,'button',ref+' →').onclick=()=>read(n)
+  })
+ }
+ if(page===2){
+  const radio=jump('Gospel Radio','radio.html');radio.target='_blank';radio.rel='noopener';
+  jump('Albums','albums.html');jump('Podcasts','podcasts.html');
+  const preview=element(section,'article');
+  element(preview,'small','Song in development');element(preview,'h2','God Sharpens God');
+  element(preview,'p','What sound does iron make when it meets iron? A song idea about the way we shape one another, told through Nigerian Pidgin and parables.');
+  element(preview,'p','No recording is available yet.');
+  element(preview,'a','Check release alerts →').href='notifications.html'
+ }
+ if(page===3){
+  jump('My reading room →','reader.html');
+  const preview=element(section,'article');
+  element(preview,'small','Featured manuscript');element(preview,'h2','2nd Birth');
+  element(preview,'p','“Man is born, God is reborn.”');element(preview,'p','A collection of reflections on humility and spiritual renewal through parables.');
+  element(preview,'p','The free PDF will appear here when published.')
+ }
+ if(page===4){
+  jump('Events & live →','ministry.php');
+  element(element(section,'article'),'p','Loading videos…').id='emptyVideos'
+ }
+}
 decorate();showPosts();
 }
 let loaded=false;
@@ -725,21 +833,11 @@ function showPosts(){
    if(document.querySelector('footer .feedError'))document.querySelector('#emptyVideos').textContent='Videos could not load. Refresh to try again.';else if(loaded&&!list.length)document.querySelector('#emptyVideos').textContent='The first video will appear here once published.';
    if(selected&&pos<0&&loaded){const info=document.createElement('p');info.textContent='This video is unavailable.';view.querySelector('h1').after(info)}
  }
- if(!list.length){
-  if(page===2&&loaded&&!document.querySelector('footer .feedError')&&!pickSong('#emptyMusic')){
-   const empty=document.createElement('div');empty.id='emptyMusic';empty.className='daily';
-   const text=element(empty,'div');element(text,'small','Music library');
-   element(text,'h2','Waiting for the first release');
-   element(text,'p','When a song is published, tap Play track to open the player, save favourites and build your playlist.');
-   element(empty,'a','Check alerts ↗').href='notifications.html';
-   view.querySelector('h1').after(empty);
-  }
-  return;
- }
+ if(!list.length)return;
  const box=document.createElement('div');
  box.className=page>=2?'posts gallery '+pages[page]:'posts';
  const add=(parent,tag,text)=>{
-   const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+   const el=document.createElement(tag);el.textContent=text||'';parent.append(el);return el;
  };
  if(page===2){
    const lib=add(box,'div');lib.id='songLibrary';
@@ -763,7 +861,9 @@ function showPosts(){
    article.id='post-'+item.id;article.dataset.category=item.category||'';
    const cover='panel.php?cover='+encodeURIComponent(item.id);
    if(item.cover&&page!==4){
-     const image=add(article,'img','');image.alt='';image.loading='lazy';image.src=cover;
+     const image=add(article,'img','');image.alt='';image.loading='lazy';
+     image.onerror=()=>{image.remove();if(item.type==='Music'||item.type==='Books')article.prepend(artwork(article,item,item.type==='Books'?item.title:'♫'))};
+     image.src=cover;
    }
    if(!item.cover&&(page===2||page===3))artwork(article,item,page===3?item.title:'♫');
    if(item.category)add(article,'small',item.category+'  ·  ');
@@ -776,7 +876,13 @@ function showPosts(){
    }
    if(item.album)add(article,'a',item.album.title+' · Track '+item.album.number+' ↗').href='albums.html#'+item.album.key;
    if(item.series)add(article,'a',item.series.name+' · Episode '+item.series.number+' ↗').href='series.html#episode-'+item.id;
-   if(item.body)add(article,'p',item.body);
+   if(item.body){
+    if(page&&item.body.length>240){
+     const detail=add(article,'details');
+     add(detail,'summary',page===1?'Read full teaching':page===4?'Video description':'Full description');
+     add(detail,'p',item.body)
+    }else add(article,'p',item.body)
+   }
    if(item.devotional){
     add(article,'h3','Prayer points');
     const points=add(article,'ol','');
@@ -795,16 +901,16 @@ function showPosts(){
        const embed='https://www.youtube-nocookie.com/embed/'+item.youtube;
        frame.hidden=true;
        const poster=add(article,'button','');
-       poster.style.cssText='display:block;width:100%;border-radius:14px;padding:10px;margin:12px 0';
+       poster.className='videoPoster';poster.setAttribute('aria-label','Watch '+item.title);article.prepend(poster,frame);
        const thumb=add(poster,'img','');thumb.alt='';thumb.loading='lazy';thumb.style.width='100%';
        thumb.src=item.cover?cover:'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
-       thumb.onerror=()=>thumb.remove();
+       thumb.onerror=()=>{if(item.cover&&thumb.src.includes('panel.php'))thumb.src='https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';else thumb.remove()};
        add(poster,'span','▶  Watch video');
        poster.onclick=()=>{audio.pause();poster.remove();frame.hidden=false;frame.allow+='; autoplay';frame.src=embed+'?autoplay=1'};
 
      }else{
        const player=add(article,'video','');
-       if(item.cover)player.poster=cover;
+       article.prepend(player);if(item.cover)player.poster=cover;
        player.onplay=()=>audio.pause();
        player.controls=true;player.playsInline=true;player.preload='metadata';player.src=url;
      }
@@ -847,23 +953,35 @@ function showPosts(){
    add(discussion,'a','Like · Save · Discuss').href='community.php?post='+encodeURIComponent(item.id);
  }
  const categories=[...new Set(list.map(x=>x.category).filter(Boolean))];
- if(categories.length&&list.length>1){
-   const filters=document.createElement('div');filters.className='row';
+ if(list.length>1&&(categories.length||page)){
+   const filters=document.createElement('div');filters.className='row browse';
    const select=add(filters,'select','');select.setAttribute('aria-label','Filter by category');
    select.style.cssText='font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px;max-width:100%';
    select.add(new Option('All categories',''));
    categories.forEach(c=>select.add(new Option(c,c)));
-   select.onchange=()=>box.querySelectorAll('article').forEach(card=>{
+   select.hidden=!categories.length;
+   const sorted=add(filters,'select');sorted.setAttribute('aria-label','Sort publications');
+   for(const option of ['Newest first','Oldest first','Title A–Z'])sorted.add(new Option(option));
+   sorted.onchange=()=>{
+    const wasPlaying=box.querySelector('iframe[src]');
+    if(wasPlaying)wasPlaying.src=wasPlaying.src.split('?')[0];
+    const factor=sorted.selectedIndex===1?1:-1;
+    list.sort((a,b)=>sorted.selectedIndex===2?a.title.localeCompare(b.title):factor*(a.date-b.date));
+    list.forEach(t=>box.append(document.getElementById('post-'+t.id)))
+   };
+   const count=add(filters,'span',list.length+' of '+list.length);count.role='status';
+   select.onchange=()=>{let total=0;box.querySelectorAll('article').forEach(card=>{
      card.hidden=!!select.value&&card.dataset.category!==select.value;
+     if(!card.hidden)total++;
      if(card.hidden){card.querySelector('video')?.pause();const frame=card.querySelector('iframe[src]');if(frame)frame.src=frame.src.split('?')[0]}
-   });
+   });count.textContent=total+' of '+list.length};
    box.prepend(filters);
  }
  if(page===2){
    const history=recent.map(id=>list.find(x=>x.id===id)).filter(Boolean);
    if(history.length)shelf(view.querySelector('section'),'Recently played',history.slice(0,3));
  }
- if(page<2)view.querySelector(page?'h1':'#discover').after(box);
+ if(page<2)view.querySelector(page?'.heading':'#discover').after(box);
  else view.querySelector('article').replaceWith(box);
  if(page===2){refreshSongs();syncSongs()}
  const target=targetPost();
