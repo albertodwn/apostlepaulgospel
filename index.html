@@ -284,6 +284,24 @@ body:has(#player[open]){overflow:hidden}
  .collection .studyLinks button{flex:auto;justify-content:center}
 }
 @media(max-width:830px){nav{width:100%;box-sizing:border-box;grid-template-columns:repeat(4,minmax(0,1fr));justify-content:stretch}nav button{width:100%;min-width:0;text-align:center}.welcome p{white-space:normal;line-height:1.55}.ministryBanner{display:block;width:100%;height:auto;object-fit:contain}}
+
+/* APG motion v1.1 — progressive enhancement */
+@media (prefers-reduced-motion:no-preference){
+ @keyframes apgEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+ @keyframes apgGlow{0%,100%{filter:drop-shadow(0 0 0 transparent)}50%{filter:drop-shadow(0 0 7px #eac17880)}}
+ @keyframes apgBeat{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}
+ .brand img{animation:apgGlow 5s ease-in-out 2}
+ .welcome,.ministryBanner,.hero blockquote,.collection .heading{animation:apgEnter .45s ease-out both}
+ .ministryBanner{animation-duration:.65s}
+ button,a,.deck a,.posts article{transition:background-color .18s,color .18s,border-color .18s,box-shadow .18s,transform .18s}
+ button:active,.tile:active{transform:scale(.97)}
+ nav button[aria-current=true]:before{animation:apgEnter .22s ease-out}
+ .apg-reveal{animation:apgEnter .38s ease-out both}
+ @media(hover:hover){.deck a:hover,.posts article:hover{box-shadow:0 7px 22px #00000018;transform:translateY(-2px)}}
+ #dock.apg-playing .trackName:before{content:'';display:inline-block;width:14px;height:13px;margin-right:8px;vertical-align:middle;background:linear-gradient(90deg,currentColor 0 20%,transparent 20% 40%,currentColor 40% 60%,transparent 60% 80%,currentColor 80%);animation:apgBeat .85s ease-in-out infinite}
+}
+@media(prefers-reduced-motion:reduce){.brand img,.welcome,.ministryBanner,.hero blockquote,.collection .heading,.apg-reveal,#dock .trackName:before{animation:none!important}button,a,.deck a,.posts article{transition:none!important}button:active,.tile:active{transform:none}}
+
 </style>
 </head><body>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
@@ -1052,4 +1070,21 @@ if(location.protocol.startsWith('http'))fetch('panel.php?feed=1&home=1',{cache:'
  .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.className='feedError';note.textContent=navigator.onLine?'New publications could not load. Refresh to try again.':'Reconnect to load new publications.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render();
-</script><script src="/offline.js"></script><script src="notifications.js"></script><script src="explore.js"></script></body></html>
+</script><script src="/offline.js"></script><script src="notifications.js"></script><script src="explore.js">
+/* Animate newly visible cards without hiding content or intercepting navigation. */
+if('IntersectionObserver' in window && 'MutationObserver' in window){
+ const motionSeen=new WeakSet();
+ const motionObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+   entry.target.classList.add('apg-reveal');motionObserver.unobserve(entry.target);
+  }
+ },{threshold:.12});
+ const motionScan=()=>{for(const el of view.querySelectorAll('.posts article,.deck a,.studyGrid article,.daily,.spotlight .pick')){
+  if(!motionSeen.has(el)){motionSeen.add(el);motionObserver.observe(el)}
+ }};
+ new MutationObserver(motionScan).observe(view,{childList:true,subtree:true});motionScan();
+}
+for(const event of ['playing','pause','ended','waiting','emptied','error']){
+ audio.addEventListener(event,()=>dock.classList.toggle('apg-playing',event==='playing'));
+}
+</script></body></html>
