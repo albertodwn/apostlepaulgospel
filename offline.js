@@ -1,6 +1,7 @@
 (()=>{
  const $=s=>document.querySelector(s),save=$('#saveBible'),remove=$('#removeBible'),status=$('#offlineStatus'),summary=$('#offlineTitle');
  const paths=['/','/bible.html','/journey.html','/offline.js','/app.webmanifest','/icon.php?size=192','/icon.php?size=180','/icon.php?size=512'];
+ const extras=['/explore.js','/playback.js','/notifications.js'];
  const shell='apg-public-v1',bible='apg-bible-v1';
  let ready=false,busy=false;
  function connection(){
@@ -17,6 +18,14 @@
  async function check(){
   const cache=await caches.open(shell);
   ready=!!(await (await caches.open(bible)).match('/kjv.php'))&&(await Promise.all(paths.map(p=>cache.match(p)))).every(Boolean);
+  // Repair earlier downloads without replacing the saved Bible.
+  if(ready&&navigator.onLine&&!busy){
+   void Promise.allSettled(extras.map(async path=>{
+    if(await cache.match(path))return;
+    const response=await get(path);
+    if(!busy&&await cache.match('/'))await cache.put(path,response);
+   }));
+  }
   report(ready?'All 66 KJV books and Daily Walk are saved here. Account sync and media need a connection.':'Save all 66 KJV books and Daily Walk in this browser. About 4.5 MB. Clearing site data removes the download.');
  }
  async function worker(){
@@ -48,7 +57,7 @@
   try{
    await worker();
    const cache=await caches.open(shell);
-   await Promise.all(paths.map(async path=>cache.put(path,await get(path))));
+   await Promise.all([...paths,...extras].map(async path=>cache.put(path,await get(path))));
    status.textContent='Saving and checking the Bible…';
    const response=await get('/kjv.php'),books=await response.clone().json();
    if(books.length!==66||books[0].name!=='Genesis'||books[65].name!=='Revelation'||books.reduce((n,b)=>n+b.chapters.length,0)!==1189||books.reduce((n,b)=>n+b.chapters.reduce((m,c)=>m+c.length,0),0)!==31102)throw Error();
