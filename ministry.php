@@ -2,6 +2,11 @@
 declare(strict_types=1);
 ini_set('display_errors','0');
 umask(0077);
+if(is_file(__DIR__.'/push.php')){
+ define('APG_PUSH',true);require_once __DIR__.'/push.php';
+ if($_SERVER['REQUEST_METHOD']==='POST'||isset($_GET['centre']))pushLater();
+}
+
 date_default_timezone_set('Africa/Lagos');
 $nonce=bin2hex(random_bytes(16));
 header('Cache-Control: private, no-store');
