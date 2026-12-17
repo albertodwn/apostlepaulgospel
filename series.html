@@ -93,7 +93,7 @@ function render(){
   for(const [j,a] of [...aside.querySelectorAll('a')].entries())a.textContent=(done.has(list[j].id)?'✓ ':'')+list[j].number+' · '+list[j].title;
  }
  share.onclick=async()=>{
-  const href=new URL(url(ep),location.href).href;
+  const href=new URL('publication.php?id='+encodeURIComponent(ep.id),location.href).href;
   try{if(navigator.share)await navigator.share({title:ep.title,url:href});
   else{await navigator.clipboard.writeText(href);status.textContent='Episode link copied.'}}
   catch(err){if(err.name!=='AbortError')status.textContent=href}
