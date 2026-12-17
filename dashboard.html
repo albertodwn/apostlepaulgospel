@@ -91,6 +91,11 @@ function show(data){
  if(!study.querySelector('details'))add(study,'p','Save a Scripture reading or tap a Bible verse to bookmark it.');
  link(study,'Bible reader','bible.html');
  if(member)link(study,'Open account notebook','bible.html?study=account');
+ const podcasts=card('podcasts','Podcasts','This browser');
+ const historyItems=Object.values(get('apgPodcasts1',{})||{}).filter(item=>item?.stamp);
+ const unfinished=historyItems.filter(item=>!item.done);
+ if(historyItems.length)add(podcasts,'p',historyItems.length+' in listening history · '+unfinished.length+' unfinished');
+ link(podcasts,unfinished.length?'Resume listening ↗':'Episodes and listening history ↗','podcasts.html');
  const sermons=card('sermons','Sermon series',source);
  const finished=new Set(member?data.completed:get('apgEpisodes',[]));
  const groups=new Map();
