@@ -23,7 +23,7 @@ audio{width:100%;margin:14px 0}
 </style></head>
 <body><nav><a href="./#music">← Apostle Paul Gospel</a><a href="radio.html">Gospel Radio ↗</a></nav>
 <main>Loading albums…</main>
-<script>
+<script src="lyrics.js"></script><script>
 const main=document.querySelector('main'),albums=new Map(),audio=new Audio();
 audio.controls=true;audio.preload='none';
 try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
@@ -41,6 +41,7 @@ function info(record){
  return record.date.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'Africa/Lagos'})+' · '+n+(n===1?' track':' tracks')
 }
 function render(){
+ window.apgLyrics?.(audio,null);
  audio.onended=audio.onerror=audio.onplay=audio.onpause=null;
  audio.pause();audio.removeAttribute('src');audio.load();main.replaceChildren();
  const record=albums.get(location.hash.slice(1));
@@ -82,7 +83,7 @@ function render(){
  function start(i,autoplay=true){
   notice.textContent='';
   if(i!==current||!audio.hasAttribute('src')||audio.error||audio.ended)audio.src='panel.php?media='+encodeURIComponent(tracks[i].id);
-  current=i;paint();
+  current=i;paint();window.apgLyrics?.(audio,tracks[i],audio);
   if(autoplay)audio.play().catch(e=>{if(e.name!=='AbortError'&&current===i)notice.textContent='Playback paused. Press play to retry or choose another track.'})
  }
  play.onclick=()=>audio.paused?start(audio.ended?0:current):audio.pause();
