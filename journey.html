@@ -178,4 +178,4 @@ $('#download').onclick=()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='My-journal-'+day()+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 };
 today();plan();journal();refreshDaily();
-</script></html>
+</script><script src="explore.js"></script></html>
