@@ -313,7 +313,7 @@ function finish($msg,$saved=false){
     header('Location: panel.php',true,303);exit;
 }
 if($_SERVER['REQUEST_METHOD']==='POST'){
-    if(!hash_equals($token,$_POST['csrf']??'')){http_response_code(403);exit('Refresh the panel and try again. Check the file size if uploading.');}
+    if(!is_string($_POST['csrf']??null)||!hash_equals($token,$_POST['csrf'])){http_response_code(403);if(($_SERVER['HTTP_X_PANEL']??'')==='upload')finish('Security token could not be verified. Copy your text, reload the panel and try again. If uploading, check the file size.');exit('Refresh the panel and try again. Check the file size if uploading.');}
     $action=$_POST['action']??'';
     if($action==='logout'){teamLog('Signed out');session_destroy();header('Location: panel.php');exit;}
     if(!$admin){
@@ -334,7 +334,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }
     if($isOwner&&in_array($action,['addStaff','updateStaff'],true))teamManage($action);
     if(!$isOwner&&!(($role==='Editor'&&in_array($action,['draft','publish','edit','schedule','toggle','reschedule'],true))||($mediaOnly&&$action==='draft'))){
-        http_response_code(403);exit('This action requires a different role.');
+        http_response_code(403);if(($_SERVER['HTTP_X_PANEL']??'')==='upload')finish('Your account role does not permit this action.');exit('This action requires a different role.');
     }
     if($action==='previewVerse'){
         header('Content-Type: application/json');
@@ -628,7 +628,8 @@ foreach($all as $post){
 <label><input type="checkbox" name="featured" value="1"> Feature on homepage</label>
 <small>For a featured sermon, choose Teachings or Videos and set the category to Sermon. The newest three appear first.</small>
 <small hidden id="podcastHelp">Use Category for the show name. Upload one MP3 per episode. Episodes appear newest first in Podcasts.</small>
-<label>Category (optional)<input name="category" maxlength="40" placeholder="Faith, worship, Bible study…"></label>
+<label>Category (optional)<input name="category" list="publicationCategories" maxlength="40" placeholder="Faith, worship, Bible study…"></label>
+<datalist id="publicationCategories"><option value="Exposing False Teachings &amp; Doctrines"><option value="Faith"><option value="Worship"><option value="Bible study"><option value="Sermon"></datalist>
 <div id="videoFields"><label>Video source<select name="source"><option>YouTube</option><option>MP4</option></select></label>
 <label>YouTube video or Shorts link<input type="url" name="youtube" placeholder="https://youtu.be/…"></label></div>
 <label>Media library<select name="dataRef"><option value="">Upload a new file</option>
@@ -681,7 +682,7 @@ foreach($all as $post){
 <?php if($item['type']==='Music'){albumFields($item['album']??[]);lyricFields($item['lyrics']??'');}?>
 <label>Title<input name="title" value="<?=esc($item['title'])?>" maxlength="100"></label>
 <label><input type="checkbox" name="featured" value="1" <?=!empty($item['featured'])?'checked':''?>> Feature on homepage</label>
-<label>Category<input name="category" value="<?=esc($item['category']??'')?>" maxlength="40"></label>
+<label>Category<input name="category" list="publicationCategories" value="<?=esc($item['category']??'')?>" maxlength="40"></label>
 <?php if(!empty($item['devotional'])):?><label>Scripture reference<input name="reference" maxlength="60" value="<?=esc($item['devotional']['ref'])?>"></label>
 <label>Prayer points<textarea name="prayers" rows="4" maxlength="3000"><?=esc($item['devotional']['prayers'])?></textarea></label><?php endif?>
 <?php if($item['type']==='Teachings'&&empty($item['devotional']))sermonFields($all,$item['series']??[]);?>
@@ -817,10 +818,12 @@ form.onsubmit=e=>{
  };
  req.onload=()=>{
   if(req.response?.ok){location.assign('panel.php');return}
-  lock(false);feedback.textContent=req.response?.message||(req.status===403?'Session expired. Refresh and sign in again.':'Could not save. Check the file size and connection.');
+  lock(false);feedback.textContent=req.response?.message||(req.status===403?'Publication blocked (403). This may be a hosting security rule or an authentication problem. Your text is still here; copy it before refreshing.':'Could not save. Check the file size and connection.');
  };
  req.onerror=req.onabort=()=>{lock(false);feedback.textContent='Connection interrupted. Check Manage posts before retrying.'};
- req.send(data);
+ const hasFiles=[...data.values()].some(value=>value instanceof File&&value.size>0);
+ if(hasFiles)req.send(data);
+ else {const body=new URLSearchParams();for(const [key,value] of data)if(typeof value==='string')body.append(key,value);req.send(body);}
 };
 if($('#branding')){
 const branding=$('#branding'),brandFields=branding.elements;
