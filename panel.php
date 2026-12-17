@@ -227,7 +227,7 @@ function librarySource($id,$ext,$type=''){
     $src=json_decode(file_get_contents("$dir/$id.json"),true);
     if($ext==='cover'){
         if(!in_array($src['cover']??'',['image/png','image/jpeg','image/webp'],true))finish('Choose a valid cover.');
-    }elseif(!in_array($type,['Books','Music','Videos'],true)||($src['type']??'')!==$type||!empty($src['youtube']))finish('Choose a library file for this section.');
+    }elseif(!in_array($type,['Books','Music','Podcasts','Videos'],true)||($src['type']??'')!==$type||!empty($src['youtube']))finish('Choose a library file for this section.');
     return $src;
 }
 function storageLabel($n){
@@ -259,7 +259,7 @@ if(isset($_GET['media'])){
     if(!validId($source)){http_response_code(404);exit;}
     $file="$dir/$source.data";
     if((!$preview&&stage($row)!=='Published')||!is_file($file)){http_response_code(404);exit;}
-    $audio=$row['type']==='Music';
+    $audio=in_array($row['type'],['Music','Podcasts'],true);
     $video=$row['type']==='Videos';
     header('Content-Type: '.($video?'video/mp4':($audio?'audio/mpeg':'application/pdf')));
     if(!$audio&&!$video)header('Content-Disposition: attachment; filename="apostle-paul-gospel-'.$id.'.pdf"');
@@ -368,7 +368,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if($mediaOnly){http_response_code(403);exit;}
             $type='Teachings';$reading=devotionalFields();
         }
-        if(!in_array($type,['Scripture','Teachings','Music','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
+        if(!in_array($type,['Scripture','Teachings','Music','Podcasts','Books','Videos'],true)||!$title||strlen($title)>400||strlen($body)>60000||!preg_match('//u',$title.$body))finish('Check the section, title and text length.');
         $id=bin2hex(random_bytes(16));
         $lyrics=$type==='Music'?lyricText():'';
         $album=$type==='Music'?albumData($id):null;
@@ -397,11 +397,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if(($_FILES['asset']['error']??4)!==4)finish('Choose either a YouTube link or an MP4, then try again.');
             $youtube=youtubeId($_POST['youtube']);
             if(!$youtube)finish('Paste a full HTTPS YouTube video or Shorts link, including the video ID.');
-        }elseif(in_array($type,['Music','Books','Videos'],true)){
+        }elseif(in_array($type,['Music','Podcasts','Books','Videos'],true)){
             $u=$_FILES['asset']??[];
             if(($u['error']??1)!==0||!$u['size']||$u['size']>32*1024*1024)finish('Choose a file within the upload limit.');
-            $expected=['Music'=>'audio/mpeg','Books'=>'application/pdf','Videos'=>'video/mp4'][$type];
-            if((new finfo(FILEINFO_MIME_TYPE))->file($u['tmp_name'])!==$expected)finish('Choose an MP3 for Music, a PDF for Books or an MP4 for Videos.');
+            $expected=['Music'=>'audio/mpeg','Podcasts'=>'audio/mpeg','Books'=>'application/pdf','Videos'=>'video/mp4'][$type];
+            if((new finfo(FILEINFO_MIME_TYPE))->file($u['tmp_name'])!==$expected)finish('Choose an MP3 for Music or Podcasts, a PDF for Books or an MP4 for Videos.');
             if(!move_uploaded_file($u['tmp_name'],"$dir/$id.data"))finish('Could not store the file.');
         }elseif(!$body)finish('Enter the passage or teaching.');
         if($cover&&$coverRef===''&&!move_uploaded_file($image['tmp_name'],"$dir/$id.cover")){
@@ -532,7 +532,7 @@ foreach($all as $post){
     $usage[$owner.'.'.$ext][]=$post;
     if($owner!==$post['id'])continue;
     $size=filesize("$dir/$owner.$ext");$bytes+=$size;
-    $kind=$ext==='cover'?'Cover':(['Books'=>'PDF','Music'=>'MP3','Videos'=>'MP4'][$post['type']]??'File');
+    $kind=$ext==='cover'?'Cover':(['Books'=>'PDF','Music'=>'MP3','Podcasts'=>'MP3','Videos'=>'MP4'][$post['type']]??'File');
     $library[]=compact('owner','ext','kind','size','post');
  }
 }
@@ -605,10 +605,11 @@ foreach($all as $post){
 <section id="new"><h2>New publication</h2>
 <?php if(!$mediaOnly):?><button type="button" class="alt" id="writeDaily">Write a daily devotional</button><?php endif?>
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
-<label>Section<select name="type"><option>Teachings</option><?php if(!$mediaOnly):?><option>Devotional</option><?php endif?><option>Scripture</option><option>Videos</option><option>Music</option><option>Books</option></select></label>
+<label>Section<select name="type"><option>Teachings</option><?php if(!$mediaOnly):?><option>Devotional</option><?php endif?><option>Scripture</option><option>Videos</option><option>Music</option><option>Podcasts</option><option>Books</option></select></label>
 <label><span id="titleLabel">Title</span><input name="title" maxlength="100" required></label>
 <label><input type="checkbox" name="featured" value="1"> Feature on homepage</label>
 <small>For a featured sermon, choose Teachings or Videos and set the category to Sermon. The newest three appear first.</small>
+<small hidden id="podcastHelp">Use Category for the show name. Upload one MP3 per episode. Episodes appear newest first in Podcasts.</small>
 <label>Category (optional)<input name="category" maxlength="40" placeholder="Faith, worship, Bible study…"></label>
 <div id="videoFields"><label>Video source<select name="source"><option>YouTube</option><option>MP4</option></select></label>
 <label>YouTube video or Shorts link<input type="url" name="youtube" placeholder="https://youtu.be/…"></label></div>
@@ -645,18 +646,18 @@ foreach($all as $post){
 <?php if(!$all):?><p>Your first publication will appear here.</p><?php else:?>
 <input type="search" id="filter" placeholder="Search title, category or section" aria-label="Search posts">
 <div class="pair"><select id="state" aria-label="Status"><option value="">All statuses</option><option>Published</option><option>Scheduled</option><option>Draft</option></select>
-<select id="kind" aria-label="Section filter"><option value="">All sections</option><option>Devotional</option><option>Scripture</option><option>Teachings</option><option>Music</option><option>Books</option><option>Videos</option></select></div><small id="found" role="status"></small>
+<select id="kind" aria-label="Section filter"><option value="">All sections</option><option>Devotional</option><option>Scripture</option><option>Teachings</option><option>Music</option><option>Podcasts</option><option>Books</option><option>Videos</option></select></div><small id="found" role="status"></small>
 <?php endif?>
 <?php foreach($all as $item):$state=stage($item);?>
 <section id="entry-<?=$item['id']?>" class="entry" data-state="<?=$state?>" data-kind="<?=!empty($item['devotional'])?'Devotional':esc($item['type'])?>">
 <div class="cardhead">
 <?php if(!empty($item['cover'])&&$state==='Published'):?><img class="thumb" loading="lazy" alt="" src="?cover=<?=$item['id']?>">
-<?php else:?><span class="thumb" aria-hidden="true"><?=['Books'=>'✦','Teachings'=>'“ ”','Scripture'=>'✝','Music'=>'♫','Videos'=>'▷'][$item['type']]??'✦'?></span><?php endif?>
+<?php else:?><span class="thumb" aria-hidden="true"><?=['Books'=>'✦','Teachings'=>'“ ”','Scripture'=>'✝','Music'=>'♫','Podcasts'=>'◉','Videos'=>'▷'][$item['type']]??'✦'?></span><?php endif?>
 <div><small><?=!empty($item['devotional'])?'Devotional':esc($item['type'])?> · <?=esc($item['category']??'')?> <?=!empty($item['featured'])?'★ Featured':''?></small>
 <h2><?=esc($item['title'])?></h2>
 <?php if(isset($item['album'])):?><small><?=esc($item['album']['title'])?> · Track <?=$item['album']['number']?></small><?php endif?>
 <small><?=$state?><?=$state==='Draft'?'':' · '.date('j M Y, H:i',$item['date']).' WAT'?></small></div></div>
-<?php if($state==='Published'):?><a href="./#post-<?=esc($item['id'])?>">View on site ↗</a><?php endif?>
+<?php if($state==='Published'):?><a href="<?=$item['type']==='Podcasts'?'podcasts.html#':'./#post-'?><?=esc($item['id'])?>">View on site ↗</a><?php endif?>
 <?php if(!$mediaOnly):?><form method="post"><?=$hidden?><input type="hidden" name="id" value="<?=esc($item['id'])?>">
 <details><summary><?=$item['type']==='Music'?'Edit track &amp; album':'Edit text'?></summary>
 <?php if($item['type']==='Music'){albumFields($item['album']??[]);lyricFields($item['lyrics']??'');}?>
@@ -682,7 +683,7 @@ function display(field,show,required=false){
 }
 function adapt(){
  const type=fields.type.value,video=type==='Videos',youtube=video&&fields.source.value==='YouTube';
- const ext={Books:'pdf',Music:'mp3',Videos:'mp4'}[type];
+ const ext={Books:'pdf',Music:'mp3',Podcasts:'mp3',Videos:'mp4'}[type];
  display(fields.source,video);display(fields.youtube,youtube,true);
  for(const opt of fields.dataRef.options){
   opt.disabled=opt.hidden=!!opt.value&&opt.dataset.section!==type;
@@ -700,7 +701,8 @@ function adapt(){
  if(series){series.hidden=type!=='Teachings';series.querySelectorAll('input,select').forEach(el=>el.disabled=series.hidden)}
  document.querySelector('#devFields').hidden=!daily;
  display(fields.reference,daily,true);display(fields.prayers,daily,true);
- document.querySelector('#titleLabel').textContent=type==='Scripture'?'Scripture reference':'Title';
+ document.querySelector('#podcastHelp').hidden=type!=='Podcasts';
+ document.querySelector('#titleLabel').textContent=type==='Podcasts'?'Episode title':type==='Scripture'?'Scripture reference':'Title';
  document.querySelector('#textLabel').textContent=daily?'Reflection':ext?'Description (optional)':type==='Scripture'?'Passage':'Teaching';
  if(ext){
   if(fields.asset.accept!=='.'+ext)fields.asset.value='';
