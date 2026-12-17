@@ -1,0 +1,130 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Podcasts · Apostle Paul Gospel</title>
+<style>
+*{box-sizing:border-box}
+body{--ink:#13233e;--paper:#faf7ef;--line:#ded6c6;--gold:#815420;--card:white;background:var(--paper);color:var(--ink);margin:auto;max-width:970px;padding:22px 5% 70px;font:16px/1.55 system-ui;overflow-wrap:anywhere}
+.dark{--ink:#fff9eb;--paper:#0c1627;--card:#192945;--line:#394660;--gold:#f4cc87;color-scheme:dark}
+nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}nav{justify-content:space-between;padding-bottom:18px;border-bottom:1px solid var(--line)}
+a{color:var(--gold);text-underline-offset:4px}nav a:first-child{font:bold 19px Georgia;text-decoration:none}
+h1,h2{font:normal clamp(32px,5vw,48px)/1.1 Georgia;margin:20px 0}h2{font-size:30px;margin:12px 0}
+header{background:radial-gradient(ellipse at top right,#384c70,#13233e 70%);color:#fff9ec;border-radius:24px;padding:clamp(18px,5vw,38px);margin-bottom:22px}
+header small{color:#f2cb88;font-weight:650}header img{width:112px;aspect-ratio:1;object-fit:cover;border-radius:15px}
+button,select{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 15px;border-radius:28px;max-width:100%}
+header button,header select{color:#fff;border-color:#ffffff66;background:#1b2c49}button[aria-pressed=true],#play{color:#13233e;background:#f2cb88;font-weight:650}
+audio{width:100%;margin:14px 0}
+#summary{white-space:pre-line}#list a{display:block;text-decoration:none;color:inherit;background:var(--card);padding:16px 20px;border-radius:14px;border:1px solid var(--line);margin:10px 0}
+#list a[aria-current]{border-left:5px solid #d4a559}#list strong{font:22px Georgia;display:block;margin:6px 0}
+#list small{color:var(--gold)}progress{display:block;width:100%;height:7px;accent-color:#b88334}
+[hidden]{display:none!important}
+</style></head><body>
+<nav><a href="./">← Apostle Paul Gospel</a><a href="radio.html">Gospel Radio ↗</a></nav>
+<h1>Gospel podcasts</h1>
+<header>
+<div class="row"><img alt="" hidden><small id="show">APOSTLE PAUL GOSPEL</small></div>
+<h2 id="title">Loading episodes…</h2>
+<div id="player" hidden>
+<audio controls preload="metadata"></audio>
+<div class="row"><button id="play">Play</button><button id="back">−15 s</button><button id="forward">+30 s</button>
+<label>Speed <select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option></select> ×</label></div>
+<p id="summary"></p>
+<div class="row"><button id="restart">Start over</button><button id="share">Share episode</button></div>
+<p id="message" role="status"></p>
+</div></header>
+<div id="library" hidden>
+<div class="row"><button id="all" aria-pressed="true">Episodes</button><button id="recent" aria-pressed="false">Listening history</button><select id="filter" aria-label="Filter by show"><option value="">All shows</option></select></div>
+<p id="privacy">Your progress and history stay in this browser.</p>
+<div id="list"></div>
+<button id="clear" hidden>Clear listening history</button>
+</div>
+<a href="series.html">Explore sermon series ↗</a>
+<script>
+const $=s=>document.querySelector(s),audio=$('audio'),speed=$('#speed'),key='apgPodcasts1';
+let episodes=[],log={},current=null,historyView=false,ready=false,listened=false,last=0;
+try{
+ document.body.classList.toggle('dark',localStorage.apgDark==='true');
+ log=JSON.parse(localStorage.getItem(key)||'{}')||{};
+ speed.value=localStorage.apgPodcastRate||'1';if(!speed.value)speed.value='1'
+}catch{}
+function persist(){
+ try{localStorage.setItem(key,JSON.stringify(log))}catch{$('#privacy').textContent='Storage unavailable. Progress will be lost when you close this page.'}
+}
+function time(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
+function date(t){return new Date(t.date*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
+function show(t){return t.category||'Apostle Paul Gospel'}
+function paint(){
+ const list=$('#list');list.replaceChildren();
+ $('#all').setAttribute('aria-pressed',String(!historyView));$('#recent').setAttribute('aria-pressed',String(historyView));
+ $('#clear').hidden=!historyView||!Object.keys(log).length;
+ let rows=episodes.filter(t=>!$('#filter').value||show(t)===$('#filter').value);
+ if(historyView)rows=rows.filter(t=>log[t.id]).sort((a,b)=>log[b.id].stamp-log[a.id].stamp);
+ if(!rows.length)list.textContent='No listening history for this selection.';
+ for(const t of rows){
+  const entry=log[t.id],a=document.createElement('a');a.href='#'+t.id;
+  if(t.id===current?.id)a.setAttribute('aria-current','true');
+  const label=document.createElement('small'),title=document.createElement('strong');
+  label.textContent=show(t)+' · '+date(t);title.textContent=t.title;a.append(label,title);
+  if(entry){
+   a.append(entry.done?'Completed ✓':'Resume at '+time(entry.at));
+   const bar=document.createElement('progress');bar.max=entry.duration;bar.value=entry.done?bar.max:entry.at;bar.setAttribute('aria-label','Listening progress');a.append(bar)
+  }
+  a.onclick=e=>{e.preventDefault();if(location.hash!==a.hash)history.pushState(null,'',a.hash);if(current!==t)select(t);play()};
+  list.append(a)
+ }
+}
+function save(done=false){
+ if(!ready||!listened||!current||!Number.isFinite(audio.duration)||!audio.duration)return;
+ log[current.id]={stamp:Date.now(),duration:audio.duration,at:done?0:audio.currentTime,done};persist();last=Date.now();
+ if(done)listened=false
+}
+function select(t){
+ save(audio.ended);ready=listened=false;audio.pause();current=t;
+ $('#show').textContent=show(t)+' · '+date(t);$('#title').textContent=t.title;$('#summary').textContent=t.body||'';
+ document.title=t.title+' · Gospel podcasts';
+ const img=$('img');img.hidden=!t.cover;img.onerror=()=>img.hidden=true;if(t.cover)img.src='panel.php?cover='+t.id;
+ $('#message').textContent='';$('#play').textContent='Play';
+ audio.src='panel.php?media='+t.id;audio.defaultPlaybackRate=Number(speed.value);
+ paint()
+}
+audio.onloadedmetadata=()=>{
+ const at=log[current.id]?.at||0;
+ if(at>0&&at<audio.duration){audio.currentTime=at;$('#message').textContent='Resuming at '+time(at)}
+ audio.playbackRate=Number(speed.value);ready=true
+};
+function play(){audio.play().catch(()=>$('#message').textContent='Press play to retry.')}
+$('#play').onclick=()=>audio.paused?play():audio.pause();
+audio.onplaying=()=>{listened=true;$('#play').textContent='Pause';save();paint()};
+audio.onpause=()=>{$('#play').textContent='Play';save(audio.ended);paint()};
+audio.onended=()=>{save(true);paint();$('#play').textContent='Replay'};
+audio.ontimeupdate=()=>{if(!audio.paused&&Date.now()-last>3000)save()};
+audio.onseeked=()=>{if(listened){save(audio.ended);paint()}};
+audio.onerror=()=>$('#message').textContent='Audio unavailable. Refresh or try another episode.';
+speed.onchange=()=>{audio.defaultPlaybackRate=audio.playbackRate=Number(speed.value);try{localStorage.apgPodcastRate=speed.value}catch{}};
+$('#back').onclick=()=>audio.currentTime=Math.max(0,audio.currentTime-15);
+$('#forward').onclick=()=>{if(ready)audio.currentTime=Math.min(audio.duration,audio.currentTime+30)};
+$('#restart').onclick=()=>{if(ready){audio.currentTime=0;$('#message').textContent='';play()}};
+$('#all').onclick=()=>{historyView=false;paint()};$('#recent').onclick=()=>{historyView=true;paint()};$('#filter').onchange=paint;
+$('#clear').onclick=()=>{if(confirm('Clear all podcast history and saved positions in this browser?')){listened=false;audio.pause();log={};persist();paint();$('#message').textContent='History cleared.'}};
+$('#share').onclick=async()=>{
+ const url=new URL('#'+current.id,location.href).href;
+ try{if(navigator.share)await navigator.share({title:current.title,url});else{await navigator.clipboard.writeText(url);$('#message').textContent='Episode link copied.'}}
+ catch(e){if(e.name!=='AbortError')$('#message').textContent=url}
+};
+function route(){
+ const requested=episodes.find(t=>location.hash==='#'+t.id);
+ const latest=episodes.filter(t=>log[t.id]&&!log[t.id].done).sort((a,b)=>log[b.id].stamp-log[a.id].stamp)[0];
+ select(requested||latest||episodes[0]);
+ if(location.hash&&!requested)$('#message').textContent='That episode is unavailable. Showing another episode.'
+}
+window.onpagehide=()=>save(audio.ended);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save(audio.ended)});
+async function load(){
+ const r=await fetch('panel.php?feed=1',{cache:'no-store'});if(!r.ok)throw Error();
+ episodes=(await r.json()).filter(t=>t.type==='Podcasts').sort((a,b)=>b.date-a.date);
+ if(!episodes.length){$('#title').textContent='The first episode will appear here when published.';return}
+ for(const name of new Set(episodes.map(show)))$('#filter').add(new Option(name,name));
+ $('#library').hidden=$('#player').hidden=false;
+ window.onhashchange=route;route()
+}
+load().catch(()=>{$('#title').textContent='Episodes could not load. Refresh to try again.'})
+</script></body></html>
