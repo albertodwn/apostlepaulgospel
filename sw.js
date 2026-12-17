@@ -1,5 +1,5 @@
 const shell='apg-public-v1',bible='apg-bible-v1';
-const paths=['/','/bible.html','/journey.html','/offline.js','/app.webmanifest','/icon.php?size=192','/icon.php?size=180','/icon.php?size=512'];
+const paths=['/','/bible.html','/journey.html','/offline.js','/explore.js','/playback.js','/notifications.js','/app.webmanifest','/icon.php?size=192','/icon.php?size=180','/icon.php?size=512'];
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('message',event=>{
