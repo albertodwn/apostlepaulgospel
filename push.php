@@ -143,6 +143,7 @@ function pushLater(){
 }
 if(PHP_SAPI==='cli'&&!defined('APG_PUSH')){
  umask(0077);
+ $failed=false;
  try{
    $summary=pushRun();
    $checked=time();
@@ -150,5 +151,12 @@ if(PHP_SAPI==='cli'&&!defined('APG_PUSH')){
    if($summary!=='Another check is running'){
      file_put_contents(dirname(__DIR__).'/.apg-content/push-timer.stamp',(string)$checked,LOCK_EX);
    }
- }catch(Throwable $e){fwrite(STDERR,"Scheduled alert check failed. Check PHP extensions and private storage.\n");exit(1);}
+ }catch(Throwable $e){fwrite(STDERR,"Scheduled alert check failed. Check PHP extensions and private storage.\n");$failed=true;}
+ try{
+   if(is_file(__DIR__.'/backup.php')){
+     require_once __DIR__.'/backup.php';
+     apgBackup(null,true);
+   }
+ }catch(Throwable $e){fwrite(STDERR,"Daily site backup failed. Check private storage.\n");$failed=true;}
+ if($failed)exit(1);
 }
