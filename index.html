@@ -302,6 +302,11 @@ body:has(#player[open]){overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){.brand img,.welcome,.ministryBanner,.hero blockquote,.collection .heading,.apg-reveal,#dock .trackName:before{animation:none!important}button,a,.deck a,.posts article{transition:none!important}button:active,.tile:active{transform:none}}
 
+
+/* A quiet moving cross behind the Scripture, never above the text. */
+.hero::after{content:'';position:absolute;z-index:-1;pointer-events:none;right:8%;top:12%;width:clamp(85px,19vw,190px);height:clamp(125px,27vw,270px);background:linear-gradient(150deg,#f8d99b,#c58a37);clip-path:polygon(42% 0,58% 0,58% 28%,100% 28%,100% 41%,58% 41%,58% 100%,42% 100%,42% 41%,0 41%,0 28%,42% 28%);opacity:.10}
+@media(prefers-reduced-motion:no-preference){@keyframes apgCrossDrift{0%,100%{transform:translateY(0) rotate(-2deg);opacity:.08}50%{transform:translateY(-14px) rotate(2deg);opacity:.15}}.hero::after{animation:apgCrossDrift 12s ease-in-out infinite}}
+
 </style>
 </head><body>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
