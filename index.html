@@ -183,6 +183,32 @@ body:has(#player[open]){overflow:hidden}
 #minLinks{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:5px}
 #minLinks a{flex:none;min-height:44px;scroll-snap-align:start}#minLinks a:nth-child(2){border-color:var(--accent)}}
 @media(max-width:440px){#searchBox a{padding-inline:10px;font-size:13px}#bell:before{display:none}}
+#minLinks[hidden]{display:none}
+#shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 20px}
+#shortcuts a{background:#fffaf1;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:10px;min-height:62px;padding:10px 4px}
+.dark #shortcuts a{background:#152440}
+#shortcuts svg{position:static;mask:none;z-index:auto;width:23px;height:23px;color:var(--accent)}
+#searchBox #bell:before{display:none}
+#searchBox #bell{border:1px solid var(--line);color:var(--ink);background:transparent;justify-content:center;padding:9px;min-width:44px}
+#searchBox #finder{flex:1;min-width:0;min-height:46px}
+#searchBox{margin-bottom:12px}
+#searchBox a[href="dashboard.html"]{background:transparent;color:var(--ink);border-color:var(--line);display:flex;align-items:center}
+#searchBox #matches button{min-height:48px}
+#appTools,#reminders{scroll-margin-top:18px}
+@media(max-width:620px){
+ .hasExplore #searchBox a[href="dashboard.html"]{display:none}
+ #shortcuts{gap:6px;margin-bottom:14px}
+ #shortcuts a{flex-direction:column;gap:5px;font-size:clamp(11px,3vw,13px);padding:9px 0;border-radius:13px}
+ .welcome h1{font-size:25px}.welcome{margin:10px 0;gap:0}
+ .hero{padding:20px 18px 135px}.hero blockquote{margin:12px 0;font-size:clamp(26px,7.1vw,32px)}
+ .hero .row{margin-top:12px;gap:6px}.hero svg{bottom:-76px;max-height:270px}
+ .hero .row a{padding:10px 8px}.hero .row button{padding:9px 10px}
+ #shortcuts{margin:8px 0 12px}
+ .welcome a{display:inline-flex;align-items:center}
+ #searchBox{gap:6px}#searchBox #finder{padding-inline:11px}
+ #searchBox #bell{margin:0}
+}
+@media(max-width:360px){#shortcuts a{font-size:11px}#searchBox #finder{font-size:16px;padding-inline:8px}}
 </style>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
 <script src="lyrics.js"></script><script>
@@ -191,7 +217,7 @@ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
 }
 </script>
 <header><a class="brand" href="./" aria-label="Apostle Paul Gospel home"><img src="icon.php?size=192" alt=""><strong>Apostle Paul<em>GOSPEL</em></strong></a><nav aria-label="Explore"></nav><button id="mode">Dark</button></header>
-<main><div id="searchBox"><a href="dashboard.html">My dashboard</a><a href="community.php">Community</a><a href="notifications.html" id="bell" aria-label="Notifications"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7M10 20q2 3 4 0M12 2v2"/></svg><span hidden id="badge"></span></a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search all sections"><div id="matches" aria-live="polite"></div></div>
+<main><div id="searchBox"><a href="dashboard.html">My dashboard</a><a href="notifications.html" id="bell" aria-label="Notifications"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7M10 20q2 3 4 0M12 2v2"/></svg><span hidden id="badge"></span></a><input id="finder" aria-label="Search all sections" type="search" placeholder="Search…"><div id="matches" aria-live="polite"></div></div>
 <dialog id="player" aria-labelledby="songTitle"><div class="playerBody">
 <div class="row"><small>Now playing</small><button id="minimize">Minimise ↓</button></div>
 <div id="record"></div>
@@ -206,18 +232,18 @@ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
 <div id="songQueue"></div>
 </div></dialog>
 <div id="dock" hidden><button id="expand"><b class="trackName"></b><span>Now playing ↗</span></button><div><button hidden class="skip" aria-label="Previous track" onclick="skip(-1)">‹</button><audio controls preload="none"></audio><button hidden class="skip" aria-label="Next track" onclick="skip(1)">›</button><button aria-label="Close audio" id="stopAudio">×</button></div></div>
-<div id="minLinks"><a href="podcasts.html">Podcasts</a><a href="albums.html">Albums</a><a href="profile.html">Artist &amp; ministry</a><a href="radio.html" target="_blank" rel="noopener">Gospel Radio</a><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="series.html">Sermon series</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=wall">Prayer wall</a><a href="community.php?social=wall&amp;view=testimonies">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
-<div id="connection" role="status" hidden></div><details id="appTools"><summary>Install app &amp; offline Bible</summary>
+<div id="shortcuts"><a href="bible.html"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5V20Q7 17 12 21Q17 17 22 20V5Q17 2 12 6V21"/></svg>Bible</a><a href="journey.html"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 18H21M5 21H19M6 15A6 6 0 0 1 18 15M12 2V5M3 6L5 8M21 6L19 8M2 14H3M21 14H22"/></svg>Daily walk</a><a href="radio.html" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M10 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7 5Q2 10 7 15M17 5Q22 10 17 15M4 2Q-3 10 4 18M20 2Q27 10 20 18M12 13L8 22M12 13L16 22M10 19H14"/></svg>Radio</a><a href="community.php"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M6 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M2 21a8 7 0 0 1 16 0M17 5Q23 8 17 12M19 15Q22 17 22 21"/></svg>Community</a></div><div id="minLinks"><a href="podcasts.html">Podcasts</a><a href="albums.html">Albums</a><a href="profile.html">Artist &amp; ministry</a><a href="radio.html" target="_blank" rel="noopener">Gospel Radio</a><a href="bible.html">Read the Bible</a><a href="journey.html">Daily walk</a><a href="series.html">Sermon series</a><a href="ministry.php">Events &amp; live</a><a href="community.php?social=wall">Prayer wall</a><a href="community.php?social=wall&amp;view=testimonies">Testimonies</a><a href="#reminders" onclick="document.querySelector('#reminders').open=true">Daily reminders</a></div>
+<div id="connection" role="status" hidden></div><div id="upcoming"></div><div id="view"></div><details id="reminders"><summary>Daily Scripture reminders</summary>
+<p>Choose a local time and import the calendar file once. The eight readings repeat in rotation. Allow alerts in your calendar app to get a daily reminder.</p>
+<form class="row" id="calendarForm"><label>Time <input type="time" value="07:00" id="atTime" required></label><button>Download calendar</button></form></details>
+<details id="appTools"><summary>Install app &amp; offline Bible</summary>
 <div id="installHelp"><p><b>iPhone or iPad</b> · In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown and tap Add.</p>
 <p><b>Android</b> · Choose Install app or Add to Home screen in your browser menu.</p>
 <p>Open the app from your home screen and save the Bible there before going offline.</p>
 <button id="install" hidden>Install app</button></div>
 <details id="offlinePanel"><summary id="offlineTitle">Offline Bible</summary>
 <p id="offlineStatus" role="status">Checking offline storage…</p>
-<button type="button" id="saveBible">Save for offline</button><button type="button" id="removeBible" hidden>Remove download</button></details></details><div id="upcoming"></div><div id="view"></div><details id="reminders"><summary>Daily Scripture reminders</summary>
-<p>Choose a local time and import the calendar file once. The eight readings repeat in rotation. Allow alerts in your calendar app to get a daily reminder.</p>
-<form class="row" id="calendarForm"><label>Time <input type="time" value="07:00" id="atTime" required></label><button>Download calendar</button></form></details>
-<footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
+<button type="button" id="saveBible">Save for offline</button><button type="button" id="removeBible" hidden>Remove download</button></details></details><footer><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
 <template id="land">
 <svg viewBox="0 0 520 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs><radialGradient id="sky" cx=".7" cy=".58" r=".62"><stop stop-color="#ebad66"/><stop offset=".54" stop-color="#405170"/><stop offset="1" stop-color="#112340"/></radialGradient><linearGradient id="fade"><stop stop-color="#112340"/><stop offset=".52" stop-color="#112340" stop-opacity="0"/></linearGradient></defs>
@@ -282,6 +308,12 @@ function search(){
  const q=finder.value.trim().toLowerCase();matches.replaceChildren();if(!q)return;
  function hit(label,action){
   const result=document.createElement('button');result.textContent=label;result.onclick=action;matches.append(result);
+ }
+ const directory=[...(document.querySelector('#exploreHost')?.shadowRoot?.querySelectorAll('main a')||[]),...document.querySelectorAll('#minLinks a,#shortcuts a,#searchBox a:not(#bell)')];
+ const seenLinks=new Set();
+ for(const a of directory){
+  if(!a.textContent.toLowerCase().includes(q)||seenLinks.has(a.href))continue;
+  seenLinks.add(a.href);hit(a.textContent+' ↗',()=>{clearSearch();a.click()});
  }
  posts.filter(x=>[x.title,x.category,x.type,x.body,x.excerpt].join(' ').toLowerCase().includes(q)).forEach(x=>hit(x.type+' · '+x.title,()=>{
   if(x.type==='Podcasts'){location.assign('podcasts.html#'+x.id);return}
@@ -420,7 +452,7 @@ function welcome(){
  try{chapter=localStorage.apgChapter||''}catch{}
  if(/^[A-Za-z0-9_]{1,25}-\d{1,3}$/.test(chapter)){
   element(box,'a','Continue '+chapter.replaceAll('_',' ').replace('-',' ')+' ↗').href='bible.html#'+chapter;
- }else element(box,'a','Start a reading plan ↗').href='journey.html#plans';
+ }else element(box,'a','Start a reading plan →').href='journey.html#plans';
  view.prepend(box);personalise();
 }
 function discover(){
@@ -661,7 +693,7 @@ Array.from(nav.children).forEach((btn,k)=>{
 let [topic,ref,verse]=readings[i];
 const tile=(n,label)=>'<button class="tile" onclick="read('+n+')">'+label+' <span>↗</span></button>';
 if(!page)view.innerHTML=`<div class="hero">${document.querySelector('#land').innerHTML}<small>Scripture &nbsp; / &nbsp; ${topic}</small><blockquote>${verse}</blockquote><b>${ref} · KJV</b>
-<div class="row"><button class="primary" id="timer" onclick="playing=!playing;render()">${playing?'Pause':'Play'} · ${left}s</button><button aria-label="Previous verse" onclick="read(i-1)">←</button><button aria-label="Next verse" onclick="read(i+1)">→</button><button aria-pressed="${saved.includes(i)}" onclick="save()">${saved.includes(i)?'Saved ✓':'Save'}</button><a href="bible.html#${ref.replace(/ (\d+):(\d+)$/, '-$1-$2').replaceAll(' ','_')}" style="color:#ffe2ad">Read chapter ↗</a></div></div>
+<div class="row"><button class="primary" id="timer" onclick="playing=!playing;render()">${playing?'Pause':'Play'} · ${left}s</button><button aria-label="Previous verse" onclick="read(i-1)">←</button><button aria-label="Next verse" onclick="read(i+1)">→</button><button aria-pressed="${saved.includes(i)}" onclick="save()">${saved.includes(i)?'Saved ✓':'Save'}</button><a href="bible.html#${ref.replace(/ (\d+):(\d+)$/, '-$1-$2').replaceAll(' ','_')}" style="color:#ffe2ad">Read chapter →</a></div></div>
 <section><h2>Read by theme</h2><div class="grid topics">${readings.slice(0,4).map(([name],n)=>tile(i%4===n&&i<4?n+4:n,name)).join('')}</div>
 <h2>Saved verses</h2><div class="grid">${saved.map(n=>tile(n,readings[n][1])).join('')||'Tap Save to keep a verse in this browser.'}</div></section>`;
 if(page===1)view.innerHTML='<section><small>Study the letters</small><h1>Teachings</h1><p><a href="series.html">Browse sermon series ↗</a></p><div class="grid">'+readings.map(([topic,ref,v,title,body],n)=>`<article><small>${topic}</small><h3>${title}</h3><p>${body}</p><button onclick="read(${n})">${ref} ↗</button></article>`).join('')+'</div></section>';
@@ -849,4 +881,4 @@ if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-stor
  .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.className='feedError';note.textContent=navigator.onLine?'New publications could not load. Refresh to try again.':'Reconnect to load new publications.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
 render();refreshDevotional()
-</script><script src="/offline.js"></script><script src="notifications.js"></script></html>
+</script><script src="/offline.js"></script><script src="notifications.js"></script><script src="explore.js"></script></html>
