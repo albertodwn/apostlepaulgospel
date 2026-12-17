@@ -62,7 +62,7 @@ body:has(#dock:not([hidden])){padding-bottom:132px}
 @media(max-width:830px){
  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
  header{padding-bottom:14px}
- nav{position:fixed;z-index:5;bottom:0;left:0;background:var(--paper);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:5px 2px calc(6px + env(safe-area-inset-bottom));gap:0}
+ nav{position:fixed;z-index:5;bottom:0;left:0;background:var(--paper);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:5px 2px calc(6px + env(safe-area-inset-bottom));gap:0}
  nav button{font-size:clamp(10px,2.9vw,13px);padding:5px 0}
  nav button:before{display:block;content:'';width:21px;height:21px;background:currentColor;margin:0 auto 5px;mask:var(--icon) center/contain no-repeat}
  nav button[aria-current=true]{border-radius:14px;background:#d4a55020;border-color:transparent}
@@ -283,6 +283,7 @@ body:has(#player[open]){overflow:hidden}
  .collection .studyGrid{grid-template-columns:1fr}
  .collection .studyLinks button{flex:auto;justify-content:center}
 }
+@media(max-width:830px){nav{width:100%;box-sizing:border-box;grid-template-columns:repeat(4,minmax(0,1fr));justify-content:stretch}nav button{width:100%;min-width:0;text-align:center}.welcome p{white-space:normal;line-height:1.55}.ministryBanner{display:block;width:100%;height:auto;object-fit:contain}}
 </style>
 </head><body>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
