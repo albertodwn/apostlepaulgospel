@@ -52,6 +52,35 @@ function apgSnapshots(string $root):array{
  rsort($days);
  return $days;
 }
+// Reopen the completed snapshot. Only the scheduler writes this private receipt.
+function apgVerifyDay(string $root,string $day):void{
+ $snapshot="$root/site-$day";
+ $manifest="$snapshot/manifest.sha256.json";
+ $receipt="$root/verified-day";
+ apgCheck(!is_link($snapshot)&&!is_link($manifest)&&is_file($manifest));
+ $digest=apgDigest($manifest);
+ $value="$day $digest";
+ if(@file_get_contents($receipt)===$value)return;
+ $lock=fopen("$root/verify.lock",'c');
+ apgCheck($lock&&flock($lock,LOCK_EX|LOCK_NB));
+ try{
+  if(@file_get_contents($receipt)===$value)return;
+  if(is_file("$root/verify.retry")&&time()-filemtime("$root/verify.retry")<1800)return;
+  apgCheck(touch("$root/verify.retry"));
+  $expected=json_decode(file_get_contents($manifest),true,512,JSON_THROW_ON_ERROR);
+  $inventory=apgInventory($snapshot);
+  apgCheck(array_keys($inventory)===array_keys($expected));
+  foreach($inventory as $name=>$stat){
+   $path="$snapshot/$name";
+   apgCheck(apgDigest($path)===$expected[$name]);
+   apgValidate($path);
+  }
+  apgCheck(apgDigest($manifest)===$digest);
+  apgCheck(file_put_contents("$receipt.tmp",$value,LOCK_EX)===strlen($value));
+  apgCheck(rename("$receipt.tmp",$receipt));
+  unlink("$root/verify.retry");
+ }finally{fclose($lock);}
+}
 function apgBackup(?string $restore=null,bool $scheduled=false):void{
  $dir=dirname(__DIR__).'/.apg-content';
  $root="$dir/backups";
@@ -59,7 +88,10 @@ function apgBackup(?string $restore=null,bool $scheduled=false):void{
  apgCheck(preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day));
  $snapshot="$root/site-$day";
  $target=$restore?"$dir/recovered-$day":$snapshot;
- if(!$restore&&is_file("$snapshot/manifest.sha256.json"))return;
+ if(!$restore&&!is_link($root)&&is_file("$snapshot/manifest.sha256.json")){
+  apgVerifyDay($root,$day);
+  return;
+ }
  apgCheck(is_dir($dir)&&!is_link($root)&&(is_dir($root)||mkdir($root,0700)));
  $lock=fopen("$root/site.lock",'c');
  apgCheck($lock&&flock($lock,LOCK_EX|LOCK_NB));
@@ -117,6 +149,7 @@ function apgBackup(?string $restore=null,bool $scheduled=false):void{
   apgClean($tmp);
   fclose($lock);
  }
+ if(!$restore)apgVerifyDay($root,$day);
 }
 if(realpath($_SERVER['SCRIPT_FILENAME']??'')===__FILE__){
  try{
