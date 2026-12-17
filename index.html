@@ -172,7 +172,7 @@ body:has(#player[open]){overflow:hidden}
 #offlinePanel{padding:12px 0;margin:0;border-top:1px solid #b59b7060}
 #offlineTitle{cursor:pointer;color:var(--accent,var(--gold));font-weight:600}
 #offlineStatus{font-size:15px}#saveBible{color:#112340;background:#f2c783}#saveBible[hidden],#removeBible[hidden]{display:none}
-#launch{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 45%,#253d60,#112340 65%);color:#fff8ec;font:clamp(23px,6vw,36px) Georgia;pointer-events:none;animation:launchOut .32s .55s both}
+#launch{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 45%,#253d60,#112340 65%);color:#fff8ec;font:clamp(23px,6vw,36px) Georgia;pointer-events:none;animation:launchOut .2s .15s both}
 #launch img{width:96px;height:96px;border-radius:26px;margin-bottom:18px}#launch small{color:#efc27c;letter-spacing:6px;margin-top:10px}
 #launch[hidden]{display:none}@keyframes launchOut{to{opacity:0;visibility:hidden}}
 @media(prefers-reduced-motion:reduce){#launch{display:none}}
@@ -273,7 +273,7 @@ body:has(#player[open]){overflow:hidden}
 }
 </style>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
-<script src="playback.js"></script><script src="lyrics.js"></script><script>
+<script defer src="playback.js"></script><script>
 if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
  try{if(!sessionStorage.apgLaunch){document.getElementById('launch').hidden=false;sessionStorage.apgLaunch='1'}}catch{}
 }
@@ -351,7 +351,25 @@ function theme(){mode.textContent=document.body.classList.contains('dark')?'Ligh
 theme();mode.onclick=()=>{document.body.classList.toggle('dark');theme();try{localStorage.apgDark=document.body.classList.contains('dark')}catch{}};
 const finder=document.querySelector('#finder'),matches=document.querySelector('#matches');
 const dock=document.querySelector('#dock'),audio=dock.querySelector('audio');
-const musicSession=window.apgPlayback?.(audio,'apgMusicResume1',()=>queue);
+let musicSession,lyricsPending=false;
+function bindPlayback(){
+ if(musicSession||!window.apgPlayback)return;
+ musicSession=window.apgPlayback(audio,'apgMusicResume1',()=>queue);
+ const track=queue.find(t=>t.id===current);
+ if(track)musicSession.select(track,track.album?.title||'Music',()=>skip(-1),()=>skip(1));
+ else if(page===2&&pickSong('#songLibrary'))addResume(pickSong('#songLibrary'),posts.filter(t=>t.type==='Music'));
+}
+document.addEventListener('DOMContentLoaded',bindPlayback,{once:true});
+function showLyrics(track){
+ if(window.apgLyrics){window.apgLyrics(audio,track,pickSong('#songActions'));return}
+ if(!track?.hasLyrics||lyricsPending)return;
+ lyricsPending=true;
+ const script=document.createElement('script');
+ script.src='lyrics.js';
+ script.onload=()=>{lyricsPending=false;if(window.apgLyrics)showLyrics(queue.find(t=>t.id===current))};
+ script.onerror=()=>{lyricsPending=false;musicNotice('Lyrics could not load. Play the song again to retry.')};
+ document.head.append(script);
+}
 document.querySelector('#stopAudio').onclick=()=>{musicSession?.reset();current='';queue=[];audio.pause();audio.removeAttribute('src');audio.load();dock.hidden=true};
 const icons=['M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M5 3H19V21H5ZM8 8H16M8 12H16M8 16H13','M9 18V6L21 3V15M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 15a3 3 0 1 1-6 0a3 3 0 1 1 6 0','M3 4V20M8 4V20M13 4L20 20M2 20H22','M2 4H22V20H2ZM10 8L16 12L10 16Z'];
 function clearSearch(){finder.value='';matches.replaceChildren();finder.blur()}
@@ -367,6 +385,11 @@ function read(n){
  if(page!==0){go(0);return}
  render()
 }
+const searchTerms=new WeakMap();
+function matchesQuery(item,q){
+ if(!searchTerms.has(item))searchTerms.set(item,[item.title,item.category,item.type,item.body,item.excerpt].join(' ').toLowerCase());
+ return searchTerms.get(item).includes(q);
+}
 function search(){
  const q=finder.value.trim().toLowerCase();matches.replaceChildren();if(!q)return;
  function hit(label,action){
@@ -378,7 +401,7 @@ function search(){
   if(!a.textContent.toLowerCase().includes(q)||seenLinks.has(a.href))continue;
   seenLinks.add(a.href);hit(a.textContent+' ↗',()=>{clearSearch();a.click()});
  }
- posts.filter(x=>[x.title,x.category,x.type,x.body,x.excerpt].join(' ').toLowerCase().includes(q)).forEach(x=>hit(x.type+' · '+x.title,()=>{
+ posts.filter(x=>matchesQuery(x,q)).forEach(x=>hit(x.type+' · '+x.title,()=>{
   if(x.type==='Podcasts'){location.assign('podcasts.html#'+x.id);return}
   go(pages.indexOf(x.type));document.getElementById('post-'+x.id)?.scrollIntoView({block:'start'});
  }));
@@ -390,7 +413,8 @@ function search(){
  if(!posts.some(x=>x.type==='Books')&&'2nd birth'.includes(q))hit('Books · 2nd Birth',()=>go(3));
  if(!matches.children.length)matches.textContent='No matches. Try a shorter word or a scripture reference.';
 }
-finder.oninput=search;
+let searchFrame;
+finder.oninput=()=>{cancelAnimationFrame(searchFrame);searchFrame=requestAnimationFrame(search)};
 function save(){saved=saved.includes(i)?saved.filter(x=>x!==i):[...saved,i];try{localStorage.apgSaved=JSON.stringify(saved)}catch{}render()}
 const dailyIndex=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000)%readings.length;
 let recent=[],queue=[],current='';
@@ -432,7 +456,7 @@ document.addEventListener('playing',event=>{
  if(event.target.tagName==='AUDIO')countActivity('music');
 },true);
 function refreshSchedule(){
- if(document.hidden||!location.protocol.startsWith('http'))return;
+ if(document.hidden||!navigator.onLine||!location.protocol.startsWith('http'))return;
  fetch('ministry.php?summary=1',{cache:'no-store'}).then(r=>r.json()).then(rows=>{
   const box=document.querySelector('#upcoming');box.replaceChildren();
   for(const row of rows){
@@ -503,9 +527,9 @@ function about(){
   if(location.hash==='#ministry')box.scrollIntoView();
  }
 }
-fetch('panel.php?identity=public',{cache:'no-store'}).then(r=>r.json()).then(data=>{
+function applyIdentity(data){
  if(data&&typeof data==='object'){ministry=data;personalise();about()}
-}).catch(()=>{});
+}
 function welcome(){
  const box=document.createElement('div');box.className='welcome';
  const intro=element(box,'div');
@@ -572,8 +596,10 @@ function songButton(parent,text,fn){
 function musicNotice(text){
  for(const el of document.querySelectorAll('#songStatus,#musicNotice'))el.textContent=text;
 }
-async function syncSongs(){
- if(savingSong)return;
+let libraryLoading=false,libraryAt=0;
+async function syncSongs(force=false){
+ if(savingSong||libraryLoading||(!force&&library&&Date.now()-libraryAt<15000))return;
+ libraryLoading=true;
  const request=++libraryRequest;
  try{
   const r=await fetch(musicUrl,{cache:'no-store'});if(!r.ok)throw Error();
@@ -583,8 +609,8 @@ async function syncSongs(){
    const local=JSON.parse(localStorage.getItem('apgMusic1')||'{}');
    for(const k of ['playlist','save'])if(Array.isArray(local[k]))data[k]=local[k];
   }
-  if(!savingSong&&libraryRequest===request){library=data;refreshSongs()}
- }catch{musicNotice('Music library unavailable. Refresh to try again.')}
+  if(!savingSong&&libraryRequest===request){library=data;libraryAt=Date.now();refreshSongs()}
+ }catch{musicNotice('Music library unavailable. Refresh to try again.')}finally{libraryLoading=false}
 }
 async function markSong(song,kind){
  if(savingSong||!library)return;
@@ -658,6 +684,19 @@ function drawSong(track){
  const tools=pickSong('#songActions');tools.replaceChildren();savedButtons(tools,track);
  musicNotice('');refreshSongs();paintQueue();
 }
+function addResume(lib,list){
+   const saved=musicSession?.read();
+   const track=saved&&list.find(t=>t.id===saved.id);
+   if(track&&!current){
+     const resume=element(lib,'button','Resume '+track.title+' · '+songTime(saved.at));
+     resume.id='resumeMusic';resume.style.cssText='max-width:100%;overflow-wrap:anywhere;background:#f1c57f;color:#112340';
+     resume.onclick=()=>{
+       const tracks=new Map(list.map(t=>[t.id,t]));
+       const restored=saved.ids.map(id=>tracks.get(id)).filter(Boolean);
+       playTrack(track,restored.includes(track)?restored:[track],saved.at);openPlayer()
+     };
+   }
+}
 function playTrack(track,tracks,at=0){
  if(!track)return;
  musicSession?.reset();
@@ -667,7 +706,7 @@ function playTrack(track,tracks,at=0){
  musicSession?.select(track,track.album?.title||'Music',()=>skip(-1),()=>skip(1),at);
  pickSong('#resumeMusic')?.remove();
  dock.hidden=false;dock.querySelector('b').textContent=track.title;
- drawSong(track);window.apgLyrics?.(audio,track,pickSong('#songActions'));
+ drawSong(track);showLyrics(track);
  audio.play().catch(()=>{if(current===track.id&&audio.paused)musicNotice('Playback unavailable. Press play to retry.')});
 }
 audio.addEventListener('playing',()=>{
@@ -704,8 +743,8 @@ pickSong('#shuffleQueue').onclick=()=>{
  for(let i=rest.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rest[i],rest[j]]=[rest[j],rest[i]]}
  queue=[queue.find(t=>t.id===current),...rest];paintQueue();musicNotice('Queue shuffled.');
 };
-window.addEventListener('pageshow',e=>{if(e.persisted&&library)syncSongs()});
-let dailyPost=null;
+window.addEventListener('pageshow',e=>{if(e.persisted&&library)syncSongs(true)});
+let dailyPost=null,dailyLoading=false;
 function fillDevotional(daily){
  const [topic,ref,verse,title,reflection]=readings[dailyIndex];
  daily.replaceChildren();
@@ -719,7 +758,8 @@ function fillDevotional(daily){
  const walk=element(body,'a','Reading plans & prayer journal ↗');walk.href='journey.html#plans';
 }
 async function refreshDevotional(){
- if(document.hidden||!navigator.onLine||page!==0)return;
+ if(dailyLoading||document.hidden||!navigator.onLine||page!==0)return;
+ dailyLoading=true;
  try{
   const res=await fetch('panel.php?daily=1',{cache:'no-store'});
   if(!res.ok)return;
@@ -728,7 +768,7 @@ async function refreshDevotional(){
   if(JSON.stringify(item)===JSON.stringify(dailyPost))return;
   dailyPost=item;
   const card=document.querySelector('#dailyReading');if(card)fillDevotional(card);
- }catch{}
+ }catch{}finally{dailyLoading=false}
 }
 setInterval(refreshDevotional,60000);
 document.addEventListener('visibilitychange',refreshDevotional);
@@ -846,17 +886,7 @@ function showPosts(){
  if(page===2){
    const lib=add(box,'div');lib.id='songLibrary';
    add(lib,'small');for(const k of ['playlist','save'])add(lib,'button').dataset.list=k;
-   const saved=musicSession?.read();
-   const track=saved&&list.find(t=>t.id===saved.id);
-   if(track&&!current){
-     const resume=add(lib,'button','Resume '+track.title+' · '+songTime(saved.at));
-     resume.id='resumeMusic';resume.style.cssText='max-width:100%;overflow-wrap:anywhere;background:#f1c57f;color:#112340';
-     resume.onclick=()=>{
-       const tracks=new Map(list.map(t=>[t.id,t]));
-       const restored=saved.ids.map(id=>tracks.get(id)).filter(Boolean);
-       playTrack(track,restored.includes(track)?restored:[track],saved.at);openPlayer()
-     };
-   }
+   addResume(lib,list);
    const msg=add(lib,'div');msg.id='musicNotice';msg.setAttribute('role','status');
  }
  if(page===2&&list.length>1){
@@ -876,7 +906,7 @@ function showPosts(){
    article.id='post-'+item.id;article.dataset.category=item.category||'';
    const cover='panel.php?cover='+encodeURIComponent(item.id);
    if(item.cover&&page!==4){
-     const image=add(article,'img','');image.alt='';image.loading='lazy';
+     const image=add(article,'img','');image.alt='';image.loading='lazy';image.decoding='async';
      image.onerror=()=>{image.remove();if(item.type==='Music'||item.type==='Books')article.prepend(artwork(article,item,item.type==='Books'?item.title:'♫'))};
      image.src=cover;
    }
@@ -927,7 +957,7 @@ function showPosts(){
        const player=add(article,'video','');
        article.prepend(player);if(item.cover)player.poster=cover;
        player.onplay=()=>{audio.pause();musicSession?.release()};
-       player.controls=true;player.playsInline=true;player.preload='metadata';player.src=url;
+       player.controls=true;player.playsInline=true;player.preload='none';player.src=url;
      }
      const controls=add(article,'div','');controls.className='row';
      const share=add(controls,'button','Share');
@@ -1005,13 +1035,27 @@ function showPosts(){
    if(card){card.classList.add('focused');card.scrollIntoView({block:'start'})}
  }
 }
-if(location.protocol.startsWith('http'))fetch('panel.php?feed=1',{cache:'no-store'})
+if(location.protocol.startsWith('http'))fetch('panel.php?feed=1&home=1',{cache:'no-store'})
  .then(r=>{if(!r.ok)throw Error();return r.json()})
- .then(data=>{if(Array.isArray(data)){posts=data;loaded=true;
+ .then(payload=>{
+ const data=Array.isArray(payload)?payload:payload.items;
+ if(!Array.isArray(data))throw Error();
+ if(Array.isArray(payload)){
+   fetch('panel.php?identity=public',{cache:'no-store'}).then(r=>r.json()).then(applyIdentity).catch(()=>{});
+   refreshDevotional();
+ }else{
+   applyIdentity(payload.profile);
+   const daily=payload.dailyId&&data.find(t=>t.id===payload.dailyId);
+   if(daily?.devotional?.ref){
+     dailyPost={id:daily.id,day:payload.day,title:daily.title,body:daily.body,category:daily.category,reading:daily.devotional};
+     const card=pickSong('#dailyReading');if(card)fillDevotional(card);
+   }
+ }
+ posts=data;loaded=true;
  if(targetPost()){page=route();render()}
  else {showPosts();if(location.hash.startsWith('#post-')){const msg=document.createElement('p');msg.textContent='This post is no longer available.';view.prepend(msg)}}
- search()}})
+ search()})
  .catch(()=>{loaded=true;const msg=document.querySelector('#emptyVideos');if(msg)msg.textContent='Videos could not load. Refresh to try again.';const note=document.createElement('p');note.className='feedError';note.textContent=navigator.onLine?'New publications could not load. Refresh to try again.':'Reconnect to load new publications.';document.querySelector('footer').prepend(note)});
 setInterval(()=>{if(page||!playing||document.hidden)return;if(--left===0)read(i+1);else document.querySelector('#timer').textContent='Pause · '+left+'s'},1000);
-render();refreshDevotional()
+render();
 </script><script src="/offline.js"></script><script src="notifications.js"></script><script src="explore.js"></script></html>
