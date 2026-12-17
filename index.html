@@ -185,7 +185,7 @@ body:has(#player[open]){overflow:hidden}
 @media(max-width:440px){#searchBox a{padding-inline:10px;font-size:13px}#bell:before{display:none}}
 </style>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
-<script>
+<script src="lyrics.js"></script><script>
 if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
  try{if(!sessionStorage.apgLaunch){document.getElementById('launch').hidden=false;sessionStorage.apgLaunch='1'}}catch{}
 }
@@ -568,7 +568,7 @@ function playTrack(track,tracks){
  const url='panel.php?media='+encodeURIComponent(track.id);
  if(audio.getAttribute('src')!==url)audio.src=url;else audio.currentTime=0;
  dock.hidden=false;dock.querySelector('b').textContent=track.title;
- drawSong(track);
+ drawSong(track);window.apgLyrics?.(audio,track,pickSong('#songActions'));
  audio.play().catch(()=>{if(current===track.id&&audio.paused)musicNotice('Playback unavailable. Press play to retry.')});
 }
 audio.addEventListener('playing',()=>{
@@ -794,6 +794,7 @@ function showPosts(){
    if(page===2){
      const play=add(article,'button','▶  Play track');
      play.className='playButton';
+     if(item.hasLyrics)add(article,'small','Lyrics available');
      play.onclick=()=>{playTrack(item,list.filter(x=>!document.getElementById('post-'+x.id).hidden));openPlayer()};
      const tools=add(article,'div');tools.className='trackTools';savedButtons(tools,item);
      songButton(tools,'Play next',()=>playNext(item));
