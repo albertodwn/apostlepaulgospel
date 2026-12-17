@@ -4,10 +4,6 @@ if(!defined('APG_PUSH')&&PHP_SAPI!=='cli'&&isset($_GET['timer'])){
  header('Content-Type: text/plain; charset=UTF-8');
  header('Cache-Control: no-store');
  $last=(int)@file_get_contents(dirname(__DIR__).'/.apg-content/push-timer.stamp');
- $root=dirname(__DIR__).'/.apg-content/backups';
- $day=gmdate('Y-m-d');
- $manifest="$root/site-$day/manifest.sha256.json";
- if($last>time()-360&&is_file($manifest)&&@file_get_contents("$root/verified-day")===$day.' '.@hash_file('sha256',$manifest))header('X-APG-Scheduled-Checks: passed');
  exit($last>time()-360?'Scheduled check completed within the past six minutes.':'No scheduled check recorded in the past six minutes.');
 }
 // Keep subscription endpoints and VAPID keys outside both the site and member exports.
