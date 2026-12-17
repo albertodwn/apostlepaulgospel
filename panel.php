@@ -47,18 +47,22 @@ function identity(){
 }
 $identityImages=['logo','banner','portrait','photo1','photo2','photo3'];
 $channels=['youtubeChannel'=>'YouTube','facebook'=>'Facebook','instagram'=>'Instagram','tiktok'=>'TikTok','xLink'=>'X','whatsapp'=>'WhatsApp'];
-if(isset($_GET['identity'])){
+function publicProfile(){
+    global $identityImages;
     $profile=identity();
+    foreach($identityImages as $key)$profile[$key]=isset($profile[$key]);
+    return $profile;
+}
+if(isset($_GET['identity'])){
     $part=$_GET['identity'];
     if(in_array($part,$identityImages,true)){
-        $asset=$profile[$part]??null;
+        $asset=identity()[$part]??null;
         if(!$asset||!validId($asset['id'])||!is_file("$dir/".$asset['id'].'.brand')){http_response_code(404);exit;}
         header('Content-Type: '.$asset['mime']);
         readfile("$dir/".$asset['id'].'.brand');exit;
     }
     header('Content-Type: application/json; charset=utf-8');
-    foreach($identityImages as $key)$profile[$key]=isset($profile[$key]);
-    exit(json_encode($profile));
+    exit(json_encode(publicProfile()));
 }
 function items(){
     global $dir;
@@ -223,6 +227,15 @@ if(isset($_GET['feed'])){
     }
     foreach($feed as &$entry){if(!empty($entry['lyrics']))$entry['hasLyrics']=true;unset($entry['lyrics'],$entry['series']['audio'],$entry['series']['pdf'],$entry['series']['video'],$entry['dataRef'],$entry['coverRef']);$entry['weekLikes']=(int)($weekly[$entry['id']]??0);}
     unset($entry);
+    if(isset($_GET['home'])){
+        $day=date('Y-m-d');$dailyId=null;
+        foreach($feed as $public){
+            if(!empty($public['devotional'])&&date('Y-m-d',$public['date'])===$day){
+                $dailyId=$public['id'];break;
+            }
+        }
+        exit(json_encode(['items'=>$feed,'profile'=>publicProfile(),'dailyId'=>$dailyId,'day'=>$day]));
+    }
     exit(json_encode($feed));
 }
 define('APG_TEAM',true);require_once __DIR__.'/team.php';
