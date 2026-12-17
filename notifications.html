@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="/app.webmanifest"><title>Notifications · Apostle Paul Gospel</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="AP Gospel"><link rel="manifest" href="/app.webmanifest"><title>Notifications · Apostle Paul Gospel</title>
 <style>
 *{box-sizing:border-box}body{--paper:#faf7ef;--ink:#112340;--gold:#82551b;--line:#d7cfbe;color:var(--ink);background:var(--paper);max-width:780px;margin:auto;padding:24px 5% 60px;padding-inline:min(5%,32px);font:16px/1.55 system-ui}
 .dark{--paper:#0b1629;--ink:#fff7eb;--gold:#f1c57f;--line:#3b4a62;color-scheme:dark}
@@ -39,27 +39,38 @@ footer details{margin-bottom:18px}summary{cursor:pointer;color:var(--gold)}
    if(op&&data.login)throw Error();
    return data;
  }
+ const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ function unavailable(){
+   const app=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+   state.textContent=!apple?'This browser supports in-app updates only.':app?
+     'Device alerts are unavailable in this app window. Check Settings → Notifications → AP Gospel, then reopen the app.':
+     'This window cannot receive device alerts. Open AP Gospel from your Home Screen and tap the bell. If the icon opens Safari, use Share → Add to Home Screen with Open as Web App turned on.';
+ }
+ function denied(){
+   on.hidden=test.hidden=true;
+   state.textContent=apple?'Allow notifications in Settings → Notifications → AP Gospel, then return here.':'Allow notifications in your browser settings and reload this page.';
+ }
  async function start(){
-   if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches){
-     state.textContent='In Safari, tap Share → Add to Home Screen. Open Apostle Paul Gospel from that icon, sign in and return to Notifications.';return;
-   }
-   if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)){
-     state.textContent='This browser supports in-app updates only.';return;
-   }
+   on.hidden=test.hidden=off.hidden=true;
+   if(!navigator.serviceWorker||typeof window.Notification?.requestPermission!=='function')return unavailable();
+   await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});
+   reg=await navigator.serviceWorker.ready;
+   if(typeof reg.pushManager?.subscribe!=='function'||typeof reg.pushManager.getSubscription!=='function')return unavailable();
    config=await call();
    if(config.login){state.innerHTML='<a href="community.php">Sign in to Community</a> to manage alerts.';return;}
    if(!config.key)throw Error();
-   await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});
-   reg=await navigator.serviceWorker.ready;
+   if(Notification.permission==='denied'){off.hidden=!config.active;return denied();}
    const sub=await reg.pushManager.getSubscription();
    display(!!(sub&&config.active&&Notification.permission==='granted'));
-   if(Notification.permission==='denied')state.textContent='Allow notifications in your device settings and reload this page.';
+
  }
  async function handle(op){
    on.disabled=off.disabled=test.disabled=true;
    try{
      if(op==='on'){
-       if(await Notification.requestPermission()!=='granted'){state.textContent='Permission was not granted. Check notification settings on your device.';return;}
+       const permission=await Notification.requestPermission();
+       if(permission==='denied')return denied();
+       if(permission!=='granted'){state.textContent='Permission was not granted. Tap Turn on alerts to try again.';return;}
        const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:config.key});
        const result=await call(op,sub.endpoint);
        if(!result.ok){await sub.unsubscribe();throw Error();}
@@ -73,11 +84,19 @@ footer details{margin-bottom:18px}summary{cursor:pointer;color:var(--gold)}
        const r=await call(op);
        state.textContent=r.wait?'Wait 30 seconds before testing again.':r.ok?'Test accepted. Check your device notifications.':'Test failed. Turn alerts off and back on to retry.';
      }
-   }catch{state.textContent='Could not complete that request. Check your connection and sign-in, then reload.';}
+   }catch(error){
+     if(error.name==='NotAllowedError'&&apple){
+       if(Notification.permission==='denied')return denied();
+       return unavailable();
+     }
+     state.textContent='Could not complete that request. Check your connection and sign-in, then reload.';}
    finally{on.disabled=off.disabled=test.disabled=false;}
  }
  on.onclick=()=>handle('on');off.onclick=()=>handle('off');test.onclick=()=>handle('test');
- start().catch(()=>state.textContent='Device alerts are unavailable right now. Reload to try again.');
+ function refresh(){start().catch(()=>state.textContent='Device alerts are unavailable right now. Reload to try again.');}
+ window.addEventListener('pageshow',event=>{if(event.persisted)refresh()});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!on.disabled)refresh()});
+ refresh();
 })();
 </script>
 <p id="status" role="status"></p><a href="community.php?social=messages" id="messages" hidden></a>
