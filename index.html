@@ -5,7 +5,18 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="apple-touch-icon" href="/icon.php?size=180">
 <link rel="icon" href="/icon.php?size=192" type="image/png">
-<title>Apostle Paul Gospel</title>
+<title>Apostle Paul Gospel · KJV Bible, Teachings &amp; Gospel Music</title>
+<meta name="description" content="Read the King James Bible, follow daily devotionals, watch Bible lessons and listen to gospel music and podcasts with Apostle Paul Gospel.">
+<link rel="canonical" href="https://apostlepaulgospel.online/">
+<meta property="og:site_name" content="Apostle Paul Gospel">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Apostle Paul Gospel">
+<meta property="og:description" content="Explore Scripture, daily devotionals, Bible lessons, gospel music and books.">
+<meta property="og:url" content="https://apostlepaulgospel.online/">
+<meta property="og:image" content="https://apostlepaulgospel.online/icon.php?size=512">
+<meta property="og:image:alt" content="Apostle Paul Gospel cross">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Apostle Paul Gospel","url":"https://apostlepaulgospel.online/"}</script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);--paper:#faf7ef;--ink:#112340;--line:#93856652;--accent:#86591c;font:16px/1.6 system-ui}
 body.dark{--paper:#0b1629;--ink:#fff8eb;--accent:#efc27c;color-scheme:dark}
@@ -305,7 +316,7 @@ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
 <button id="install" hidden>Install app</button></div>
 <details id="offlinePanel"><summary id="offlineTitle">Offline Bible</summary>
 <p id="offlineStatus" role="status">Checking offline storage…</p>
-<button type="button" id="saveBible">Save for offline</button><button type="button" id="removeBible" hidden>Remove download</button></details></details><footer><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a><br><br><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
+<button type="button" id="saveBible">Save for offline</button><button type="button" id="removeBible" hidden>Remove download</button></details></details><footer><a href="publication.php">Browse all publications</a><br><br><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a><br><br><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
 <template id="land">
 <svg viewBox="0 0 520 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs><radialGradient id="sky" cx=".7" cy=".58" r=".62"><stop stop-color="#ebad66"/><stop offset=".54" stop-color="#405170"/><stop offset="1" stop-color="#112340"/></radialGradient><linearGradient id="fade"><stop stop-color="#112340"/><stop offset=".52" stop-color="#112340" stop-opacity="0"/></linearGradient></defs>
@@ -936,8 +947,7 @@ function showPosts(){
    const url='panel.php?media='+encodeURIComponent(item.id);
    if(page===4){
      const yt=/^[a-zA-Z0-9_-]{11}$/.test(item.youtube||'');
-     const link=new URL(location.pathname,location.origin);
-     link.hash='video-'+item.id;
+     const link=new URL('publication.php?id='+encodeURIComponent(item.id),location.href);
      if(yt){
        const frame=add(article,'iframe','');
        frame.loading='lazy';frame.title=item.title;frame.allowFullscreen=true;
