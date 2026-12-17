@@ -678,7 +678,7 @@ $subject=$posts[$note['post']]??$rooms[$note['post']]??null;if(!$subject)continu
 <button name="action" value="hide">Hide</button></form></section>
 <?php endforeach;if(!$n)echo '<p>No comments to review.</p>';?>
 <?php elseif(!$me):?>
-<section><h2>Member access</h2><p>Use a separate member account for Community. Your username and avatar appear beside approved comments.</p>
+<section><h2>Member access</h2><p>Before joining, please review both documents.<br><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a></p><p>Use a separate member account for Community. Your username and avatar appear beside approved comments.</p>
 <form method="post"><?=$hidden?>
 <label>Username<input autocapitalize="none" spellcheck="false" name="handle" autocomplete="username" required pattern="[A-Za-z][A-Za-z0-9_]{2,23}" minlength="3" maxlength="24"></label>
 <small>Start with a letter. Use 3–24 letters, numbers or underscores.</small>
