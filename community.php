@@ -302,6 +302,8 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
  }
  if(!$uid&&in_array($action,['forgot','reset'],true)){
    $self='community.php#recovery';
+   $handle=strtolower(trim((string)($_POST['handle']??'')));
+   $_SESSION['resetHandle']=preg_match('/^[a-z][a-z0-9_]{2,23}$/D',$handle)?$handle:'';
    limitAction('reset:'.$ip,10);
    $member=one('SELECT id FROM members WHERE handle=?',strtolower(trim($_POST['handle']??'')));
    $target=(int)($member['id']??0);$g=guard($target);
@@ -319,6 +321,7 @@ if($mode===''&&$_SERVER['REQUEST_METHOD']==='POST'){
    queryDb('UPDATE safeguards SET recovery=NULL,version=version+1 WHERE uid=?',$target);
    queryDb('DELETE FROM codes WHERE uid=?',$target);
    $db->exec('COMMIT');
+   unset($_SESSION['resetHandle']);
    $self='community.php';
    back('Password reset. Sign in and generate a new recovery code in account settings.');
  }
@@ -455,7 +458,11 @@ input[type=checkbox]{display:inline;width:18px;height:18px;vertical-align:middle
 <nav><a href="./">← Apostle Paul Gospel</a><a href="dashboard.html">My dashboard</a><a href="bible.html">Bible reader</a><a href="notifications.html">Notifications</a><a href="<?=$mod?'panel.php':'community.php'?>"><?=$mod?'Publishing panel':'My community'?></a></nav>
 <header><small>APOSTLE PAUL GOSPEL</small><h1><?=$mod?'Community dashboard':($post?h($post['title']):'Community')?></h1>
 <?php if($post):?><a href="<?=linkPost($id)?>">Open <?=h($post['type'])?> ↗</a><?php elseif(!$mod):?><?=$me?'@'.h($me['handle']):'Save favourites and join the conversation.'?><?php endif?></header>
-<?php if(!empty($_SESSION['notice'])){echo '<aside role="status">'.h($_SESSION['notice']).'</aside>';unset($_SESSION['notice']);}?>
+<?php
+$resetHandle=$_SESSION['resetHandle']??null;
+unset($_SESSION['resetHandle']);
+$recovering=!$me&&!$mod&&$resetHandle!==null;
+if(!$recovering&&!empty($_SESSION['notice'])){echo '<aside role="status">'.h($_SESSION['notice']).'</aside>';unset($_SESSION['notice']);}?>
 <?php if($me&&!$mod&&isset($_SESSION['newCode'])):?>
 <section><h2>Save this recovery code</h2><p>Keep this code in your password manager with your username <b>@<?=h($me['handle'])?></b>. It can reset your member password once. It will disappear when you leave this page.</p>
 <code><?=h($_SESSION['newCode'])?></code></section>
@@ -589,13 +596,14 @@ $subject=$posts[$note['post']]??$rooms[$note['post']]??null;if(!$subject)continu
 <small>Use 12–72 bytes. Keep your recovery code in a password manager.</small>
 <details><summary>Add a recovery email at registration</summary><label>Email (optional)<input name="email" type="email" autocomplete="email"></label><small>Creating an account with an email requests a verification code. Your email stays private.</small></details>
 <button name="action" value="login">Sign in</button> <button name="action" value="register">Create account</button></form></section>
-<section id="recovery"><details><summary>Forgot your password?</summary>
-<p>Use a saved recovery code or request an email code if you previously verified your address.</p>
-<form method="post"><?=$hidden?><label>Member username<input name="handle" autocomplete="username" required></label>
+<section id="recovery" style="scroll-margin-top:5rem"><details <?=$recovering?'open':''?>><summary>Forgot your password?</summary>
+<?php if($recovering):?><aside role="status"><?=h($_SESSION['notice']??'')?></aside><?php unset($_SESSION['notice']);endif?>
+<p>If you verified your email, enter your username to request a code. If you already have a code, go straight to Reset password.</p>
+<form method="post"><?=$hidden?><label>Member username<input name="handle" value="<?=h($resetHandle??'')?>" autocapitalize="none" spellcheck="false" maxlength="24" autocomplete="username" required></label>
 <button name="action" value="forgot">Email me a reset code</button></form>
-<h3>Reset password</h3>
-<form method="post"><?=$hidden?><label>Member username<input name="handle" autocomplete="username" required></label>
-<label>Recovery or email code<input name="code" autocomplete="one-time-code" autocapitalize="none" required></label>
+<h3>Reset password</h3><p>Email codes expire after 15 minutes. You can also use the private code you saved when you created your account.</p>
+<form method="post"><?=$hidden?><label>Member username<input name="handle" value="<?=h($resetHandle??'')?>" autocapitalize="none" spellcheck="false" maxlength="24" autocomplete="username" required></label>
+<label>Recovery or email code<input type="password" name="code" spellcheck="false" autocomplete="one-time-code" autocapitalize="none" required></label>
 <label>New password (12–72 bytes)<input type="password" name="new" minlength="12" maxlength="72" autocomplete="new-password" required></label>
 <button name="action" value="reset">Reset password</button></form></details></section>
 <?php elseif(!$post):?>
@@ -606,7 +614,7 @@ $subject=$posts[$note['post']]??$rooms[$note['post']]??null;if(!$subject)continu
 <form method="post"><?=$hidden?><label>Private email<input type="email" name="email" required></label>
 <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
 <button name="action" value="email">Send verification code</button></form>
-<form method="post"><?=$hidden?><label>Code from email (valid for 15 minutes)<input name="code" autocomplete="one-time-code" autocapitalize="none" required></label>
+<form method="post"><?=$hidden?><label>Code from email (valid for 15 minutes)<input name="code" spellcheck="false" autocomplete="one-time-code" autocapitalize="none" required></label>
 <button name="action" value="confirm">Verify email</button></form></details>
 <details><summary>Generate a new recovery code</summary><p>This replaces any previous recovery code.</p>
 <form method="post"><?=$hidden?><label>Current password<input type="password" name="current" required autocomplete="current-password"></label>
