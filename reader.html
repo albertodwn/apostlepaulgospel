@@ -166,4 +166,4 @@ async function start(){
  show(Number.isInteger(target)&&target>0&&target<=doc.numPages?target:Math.min(doc.numPages,Math.max(1,state.page)));
 }
 start().catch(()=>{status.textContent=$('#pdf').hidden?'Could not load books. Check your connection and reload.':'This PDF could not open here. Download it to read on your device.'});
-</script></html>
+</script><script src="explore.js"></script></html>
