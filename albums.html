@@ -23,7 +23,7 @@ audio{width:100%;margin:14px 0}
 </style></head>
 <body><nav><a href="./#music">← Apostle Paul Gospel</a><a href="radio.html">Gospel Radio ↗</a></nav>
 <main>Loading albums…</main>
-<script src="lyrics.js"></script><script>
+<script src="playback.js"></script><script src="lyrics.js"></script><script>
 const main=document.querySelector('main'),albums=new Map(),audio=new Audio();
 audio.controls=true;audio.preload='none';
 try{document.body.classList.toggle('dark',localStorage.apgDark==='true')}catch{}
@@ -40,7 +40,10 @@ function info(record){
  const n=record.tracks.length;
  return record.date.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'Africa/Lagos'})+' · '+n+(n===1?' track':' tracks')
 }
+let albumTracks=[];
+const albumSession=window.apgPlayback?.(audio,'apgAlbumResume1',()=>albumTracks);
 function render(){
+ albumSession?.reset();
  window.apgLyrics?.(audio,null);
  audio.onended=audio.onerror=audio.onplay=audio.onpause=null;
  audio.pause();audio.removeAttribute('src');audio.load();main.replaceChildren();
@@ -68,7 +71,14 @@ function render(){
   catch(e){if(e.name!=='AbortError')notice.textContent=url}
  };
  const now=add(main,'h2');now.setAttribute('aria-live','polite');main.append(audio);
- const {tracks}=record;let current=0;
+ const {tracks}=record;albumTracks=tracks;let current=0;
+ const saved=albumSession?.read();
+ const resumeIndex=tracks.findIndex(t=>t.id===saved?.id);
+ let resume;
+ if(resumeIndex>=0){
+   resume=add(row,'button','Resume track '+(resumeIndex+1)+' · '+Math.floor(saved.at/60)+':'+String(saved.at%60).padStart(2,'0'));
+   resume.onclick=()=>start(resumeIndex,true,saved.at)
+ }
  const buttons=tracks.map((t,i)=>{
   const btn=add(main,'button','','track');
   add(btn,'span',String(t.album.number).padStart(2,'0'));add(btn,'span',t.title);add(btn,'span','▶');
@@ -80,9 +90,11 @@ function render(){
   play.textContent=audio.ended?'Replay album':audio.paused?(audio.currentTime?'Resume':'▶ Play album'):'Pause';
   buttons.forEach((b,i)=>{b.setAttribute('aria-current',String(i===current));b.lastChild.textContent=i===current&&!audio.paused?'Ⅱ':'▶'})
  }
- function start(i,autoplay=true){
+ function start(i,autoplay=true,at=0){
   notice.textContent='';
-  if(i!==current||!audio.hasAttribute('src')||audio.error||audio.ended)audio.src='panel.php?media='+encodeURIComponent(tracks[i].id);
+  if(i!==current||!audio.hasAttribute('src')||audio.error||audio.ended){albumSession?.reset();audio.src='panel.php?media='+encodeURIComponent(tracks[i].id);}
+  if(autoplay)resume?.remove();
+  albumSession?.select(tracks[i],record.title,()=>start((i+tracks.length-1)%tracks.length),()=>start((i+1)%tracks.length),at);
   current=i;paint();window.apgLyrics?.(audio,tracks[i],audio);
   if(autoplay)audio.play().catch(e=>{if(e.name!=='AbortError'&&current===i)notice.textContent='Playback paused. Press play to retry or choose another track.'})
  }
