@@ -649,7 +649,19 @@ foreach(array_slice($results,0,20) as $member):?>
 <?php endforeach;if(!$results)echo '<p>No matching members.</p>';?>
 <nav><?php if($offset>0):?><a href="?review=1&amp;q=<?=urlencode($q)?>&amp;offset=<?=max(0,$offset-20)?>">Previous</a><?php endif?>
 <?php if(count($results)>20):?><a href="?review=1&amp;q=<?=urlencode($q)?>&amp;offset=<?=$offset+20?>">Next</a><?php endif?></nav></section>
-<section id="backup"><h2>Community backups</h2>
+<section id="backup"><h2>Daily site backups</h2>
+<?php
+$siteCopies=glob("$backupDir/site-????-??-??/manifest.sha256.json")?:[];
+rsort($siteCopies);
+$lastDay=$siteCopies?substr(basename(dirname($siteCopies[0])),5):'';
+?>
+<p><strong><?=$lastDay===gmdate('Y-m-d')?'Today’s site backup is ready.':'Today’s site backup is pending. Check the scheduled job and free space if this continues.'?></strong></p>
+<?php if($lastDay):?><p>Most recent backup (UTC) · <?=h($lastDay)?></p><?php endif?>
+<p>The scheduler keeps three daily copies on this server. They include Community, staff accounts, events, publications, uploads and ministry branding. Keep a separate off-site copy. Owner credentials, mail settings and push subscriptions are excluded.</p>
+<details><summary>Restore a copy for inspection</summary>
+<p>From the website directory on the server, run <code>php backup.php restore YYYY-MM-DD</code> using a saved date. This checks the files and creates a private recovered folder beside the live database. It leaves live data untouched.</p>
+<?php foreach($siteCopies as $copy):?><p><?=h(substr(basename(dirname($copy)),5))?></p><?php endforeach?></details>
+<h2>Community backups</h2>
 <p><?=is_file($today)?'Today’s snapshot is saved.':'Today’s snapshot is unavailable.'?> The first Community visit each day triggers a snapshot. The server keeps up to seven daily copies.</p>
 <details><summary>Download a fresh database copy</summary>
 <p>Keep this private. It includes private messages, community images, member emails, password hashes, discussions, favourites and playlists. It excludes publisher articles, publisher uploads and the administrator account.</p>
