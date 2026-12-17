@@ -108,4 +108,4 @@ async function load(){
  window.onhashchange=()=>{render();window.scrollTo(0,0)};render()
 }
 load().catch(()=>{main.textContent='Could not load albums. ';add(main,'button','Try again','primary').onclick=()=>location.reload()})
-</script></body></html>
+</script><script src="explore.js"></script></body></html>
