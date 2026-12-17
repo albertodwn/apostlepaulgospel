@@ -7,6 +7,11 @@ header('Referrer-Policy: no-referrer');
 $nonce=bin2hex(random_bytes(16));
 header("Content-Security-Policy: script-src 'nonce-$nonce'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob:; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 umask(0077);
+if(is_file(__DIR__.'/push.php')){
+ define('APG_PUSH',true);require_once __DIR__.'/push.php';
+ if($_SERVER['REQUEST_METHOD']==='POST'||isset($_GET['centre']))pushLater();
+}
+
 $dir=dirname(__DIR__).'/.apg-content';
 if (!is_dir($dir) && !@mkdir($dir,0700) && !is_dir($dir)) {
     http_response_code(503); exit('Private storage unavailable.');
