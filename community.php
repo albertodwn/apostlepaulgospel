@@ -654,9 +654,11 @@ foreach(array_slice($results,0,20) as $member):?>
 $siteCopies=glob("$backupDir/site-????-??-??/manifest.sha256.json")?:[];
 rsort($siteCopies);
 $lastDay=$siteCopies?substr(basename(dirname($siteCopies[0])),5):'';
+$checkedDay=$lastDay!==''&&@file_get_contents("$backupDir/verified-day")===$lastDay.' '.@hash_file('sha256',$siteCopies[0]);
 ?>
-<p><strong><?=$lastDay===gmdate('Y-m-d')?'Today’s site backup is ready.':'Today’s site backup is pending. Check the scheduled job and free space if this continues.'?></strong></p>
-<?php if($lastDay):?><p>Most recent backup (UTC) · <?=h($lastDay)?></p><?php endif?>
+<p><strong><?=$lastDay===gmdate('Y-m-d')?'Today’s site backup is saved.':'Today’s site backup is pending. Check the scheduled job and free space if this continues.'?></strong></p>
+<?php if($lastDay):?><p>Most recent backup (UTC) · <?=h($lastDay)?></p>
+<p><?=$checkedDay?'File checksums and database integrity passed after backup.':'Integrity check unconfirmed. Check the scheduled job log if this persists.'?></p><?php endif?>
 <p>The scheduler keeps three daily copies on this server. They include Community, staff accounts, events, publications, uploads and ministry branding. Keep a separate off-site copy. Owner credentials, mail settings and push subscriptions are excluded.</p>
 <details><summary>Restore a copy for inspection</summary>
 <p>From the website directory on the server, run <code>php backup.php restore YYYY-MM-DD</code> using a saved date. This checks the files and creates a private recovered folder beside the live database. It leaves live data untouched.</p>
