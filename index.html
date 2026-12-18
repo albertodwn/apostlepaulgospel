@@ -310,7 +310,7 @@ body:has(#player[open]){overflow:hidden}
 </style>
 </head><body>
 <div id="launch" hidden aria-hidden="true"><img src="/icon.php?size=192" alt="">Apostle Paul<small>GOSPEL</small></div>
-<script defer src="playback.js"></script><script>
+<script defer src="/audience.js"></script><script defer src="playback.js"></script><script>
 if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
  try{if(!sessionStorage.apgLaunch){document.getElementById('launch').hidden=false;sessionStorage.apgLaunch='1'}}catch{}
 }
@@ -342,7 +342,7 @@ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){
 <button id="install" hidden>Install app</button></div>
 <details id="offlinePanel"><summary id="offlineTitle">Offline Bible</summary>
 <p id="offlineStatus" role="status">Checking offline storage…</p>
-<button type="button" id="saveBible">Save for offline</button><button type="button" id="removeBible" hidden>Remove download</button></details></details><footer><a href="publication.php">Browse all publications</a><br><br><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a><br><br><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
+<button type="button" id="saveBible">Save for offline</button><button type="button" id="removeBible" hidden>Remove download</button></details></details><footer><a href="publication.php">Browse all publications</a><br><br><a href="privacy.html#audience">Audience preferences</a><br><br><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a><br><br><a href="panel.php">Publishing panel</a><br><br>Apostle Paul Gospel &nbsp; · &nbsp; Scripture from the King James Version</footer></main>
 <template id="land">
 <svg viewBox="0 0 520 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs><radialGradient id="sky" cx=".7" cy=".58" r=".62"><stop stop-color="#ebad66"/><stop offset=".54" stop-color="#405170"/><stop offset="1" stop-color="#112340"/></radialGradient><linearGradient id="fade"><stop stop-color="#112340"/><stop offset=".52" stop-color="#112340" stop-opacity="0"/></linearGradient></defs>
@@ -478,18 +478,16 @@ function shelf(parent,title,items){
   element(card,'h3',item.title);if(title==='Trending this week')element(card,'small',item.weekLikes+(item.weekLikes===1?' like':' likes')+' · 7 days');
  }
 }
-function countActivity(key){
- if(!location.protocol.startsWith('http'))return;
- fetch('ministry.php?metric='+key,{method:'POST',headers:{'X-APG':'1'},keepalive:true}).catch(()=>{})
+function countActivity(key,item=''){
+ if(!location.protocol.startsWith('http')||navigator.doNotTrack==='1'||navigator.globalPrivacyControl)return;
+ fetch('ministry.php?metric='+key,{method:'POST',headers:{'X-APG':'1'},body:new URLSearchParams({item}),credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{})
 }
 countActivity('home');
-document.addEventListener('click',event=>{
- if(event.target.closest('a[href^="panel.php?media="]'))countActivity('pdf');
- if(event.target.closest('.posts button')?.textContent.includes('Watch video'))countActivity('video');
-});
 document.addEventListener('playing',event=>{
- if(event.target.tagName==='VIDEO')countActivity('video');
- if(event.target.tagName==='AUDIO')countActivity('music');
+ const media=event.target;
+ if(!['VIDEO','AUDIO'].includes(media.tagName)||!media.src)return;
+ const id=new URL(media.src,location.href).searchParams.get('media');
+ if(id)countActivity(media.tagName==='VIDEO'?'video':'music',id);
 },true);
 function refreshSchedule(){
  if(document.hidden||!navigator.onLine||!location.protocol.startsWith('http'))return;
@@ -931,7 +929,7 @@ function showPosts(){
  if(page===0)add(box,'h2','New scripture readings');
  for(const item of list){
    const article=add(box,'article','');
-   article.id='post-'+item.id;article.dataset.category=item.category||'';
+   article.id='post-'+item.id;if(item.type==='Teachings')article.dataset.teaching=item.id;article.dataset.category=item.category||'';
    const cover='panel.php?cover='+encodeURIComponent(item.id);
    if(item.cover&&page!==4){
      const image=add(article,'img','');image.alt='';image.loading='lazy';image.decoding='async';
@@ -978,7 +976,7 @@ function showPosts(){
        thumb.src=item.cover?cover:'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
        thumb.onerror=()=>{if(item.cover&&thumb.src.includes('panel.php'))thumb.src='https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';else thumb.remove()};
        add(poster,'span','▶  Watch video');
-       poster.onclick=()=>{audio.pause();musicSession?.release();poster.remove();frame.hidden=false;frame.allow+='; autoplay';frame.src=embed+'?autoplay=1'};
+       poster.onclick=()=>{countActivity('video',item.id);audio.pause();musicSession?.release();poster.remove();frame.hidden=false;frame.allow+='; autoplay';frame.src=embed+'?autoplay=1'};
 
      }else{
        const player=add(article,'video','');

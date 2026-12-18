@@ -24,11 +24,33 @@ try{
 }catch(Throwable $ex){http_response_code(503);exit('The schedule is temporarily unavailable.');}
 $metrics=['home'=>'App loads','schedule'=>'Ministry page views','music'=>'Music plays','video'=>'Video starts or clicks','pdf'=>'Book download clicks','broadcast'=>'YouTube player opens','share'=>'Share actions'];
 function countEvent($key){
- if(!isset($GLOBALS['metrics'][$key])||($_SERVER['HTTP_DNT']??'')==='1'||($_SERVER['HTTP_SEC_GPC']??'')==='1')return;
- try{q('INSERT INTO activity VALUES(?,?,1) ON CONFLICT(day,metric) DO UPDATE SET n=n+1',date('Y-m-d'),$key);}catch(Throwable $e){}
+ global $metrics,$dir;
+ if(!is_string($key)||($_SERVER['HTTP_DNT']??'')==='1'||($_SERVER['HTTP_SEC_GPC']??'')==='1')return;
+ $keys=[];
+ if(isset($metrics[$key])||$key==='teaching')$keys[]=$key;
+ elseif($key==='visit'&&($_POST['opt']??'')==='yes'){
+  $keys[]='daily';
+  if(($_POST['month']??'')==='1')$keys[]='monthly';
+  if(($_POST['return']??'')==='1')$keys[]='returning';
+ }elseif($key==='chapter'&&($_POST['opt']??'')==='yes'){
+  $limits=[50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,3,2,14,4,28,16,24,21,28,16,16,13,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];
+  $ref=$_POST['ref']??'';
+  if(!is_string($ref)||!preg_match('/^(0|[1-9][0-9]?)-([1-9][0-9]{0,2})$/D',$ref,$m)||(int)$m[2]>($limits[$m[1]]??0))return;
+  $keys[]='chapter';$keys[]='chapter:'.$ref;
+ }else return;
+ $types=['music'=>'Music','video'=>'Videos','teaching'=>'Teachings'];
+ $id=$_POST['item']??'';
+ if(isset($types[$key])&&is_string($id)&&preg_match('/^[a-f0-9]{32}$/D',$id)){
+  $row=json_decode((string)@file_get_contents("$dir/$id.json"),true);
+  if(($row['id']??null)!==$id||empty($row['live'])||($row['date']??PHP_INT_MAX)>time()||($row['type']??null)!==$types[$key])return;
+  $keys[]=$key.':'.$id;
+ }elseif($key==='teaching')return;
+ $values=[];$args=[];
+ foreach($keys as $metric){$values[]='(?,?,1)';$args[]=date('Y-m-d');$args[]=$metric;}
+ try{q('INSERT INTO activity(day,metric,n) VALUES '.implode(',',$values).' ON CONFLICT(day,metric) DO UPDATE SET n=n+1',...$args);}catch(Throwable $e){}
 }
 if(isset($_GET['metric'])){
- if($_SERVER['REQUEST_METHOD']==='POST'&&($_SERVER['HTTP_X_APG']??'')==='1')countEvent((string)$_GET['metric']);
+ if($_SERVER['REQUEST_METHOD']==='POST'&&($_SERVER['HTTP_X_APG']??'')==='1')countEvent($_GET['metric']);
  http_response_code(204);exit;
 }
 if(isset($_GET['summary'])){

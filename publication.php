@@ -3,7 +3,7 @@ declare(strict_types=1);
 ini_set('display_errors','0');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
-header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; media-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; media-src 'self'; frame-ancestors 'none'; base-uri 'none'");
 const SITE='https://apostlepaulgospel.online/';
 function out($text){return htmlspecialchars((string)$text,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function publication($id){
@@ -123,4 +123,4 @@ p{white-space:pre-line}article,footer{margin-top:2rem;border-top:1px solid #4050
 <?php foreach(catalog() as $item):?>
 <article><small><?=out($item['type'])?> · <?=gmdate('j M Y',(int)$item['date']+3600)?></small><a href="publication.php?id=<?=$item['id']?>"><?=out($item['title'])?></a></article>
 <?php endforeach;endif?>
-</main></body></html>
+</main><script src="/audience.js" <?php if($p):?>data-item="<?=out($id)?>" data-kind="<?=out($type)?>"<?php endif?>></script></body></html>

@@ -526,20 +526,74 @@ dialog::backdrop{background:#0b1629ab}#sample p{white-space:pre-wrap}audio,video
 <?php else:
 $all=items();$counts=['Published'=>0,'Scheduled'=>0,'Draft'=>0];
 foreach($all as $item)$counts[stage($item)]++;
-$metrics=['home'=>'App loads','music'=>'Music plays','video'=>'Video starts or clicks','pdf'=>'Book download clicks','broadcast'=>'Broadcast player opens','share'=>'Share actions'];
-$numbers=[];
-try{
- if(is_file("$dir/community.sqlite")){
-  $db=new PDO('sqlite:'.$dir.'/community.sqlite');
-  $db->exec('PRAGMA query_only=ON');
-  $stats=$db->prepare("SELECT metric,sum(CASE WHEN day>=? THEN n ELSE 0 END) AS recent,sum(CASE WHEN day<? THEN n ELSE 0 END) AS prior FROM activity WHERE day>=? GROUP BY metric");
-  $week=date('Y-m-d',strtotime('-6 days'));
-  $stats->execute([$week,$week,date('Y-m-d',strtotime('-13 days'))]);
-  foreach($stats as $stat)$numbers[$stat['metric']]=$stat;
- }
-}catch(Throwable $e){$numbers=[];}
 ?>
 <div class="stats"><?php foreach($counts as $name=>$n):?><div><b><?=$n?></b><?=$name?></div><?php endforeach?></div>
+<?php
+function audienceDashboard($dir,$all){
+ $metrics=['home'=>'App loads','teaching'=>'Teaching views','music'=>'Music plays','video'=>'Video starts or clicks','share'=>'Share actions','schedule'=>'Ministry page views','broadcast'=>'Broadcast opens','chapter'=>'Bible chapter opens (opt-in)'];
+ $today=date('Y-m-d');$month=date('Y-m-01');
+ $week=date('Y-m-d',strtotime('-6 days'));
+ $prior=date('Y-m-d',strtotime('-13 days'));
+ $days=[];$totals=[];$previous=[];$members=null;
+ try{
+  if(!is_file("$dir/community.sqlite"))throw new RuntimeException();
+  $db=new PDO('sqlite:'.$dir.'/community.sqlite',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+  $db->exec('PRAGMA query_only=ON');
+  if($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='members'")->fetchColumn())
+   $members=(int)$db->query('SELECT COUNT(*) FROM members')->fetchColumn();
+  $s=$db->prepare('SELECT day,metric,n FROM activity WHERE day BETWEEN ? AND ?');
+  $s->execute([min($prior,$month),$today]);
+  foreach($s as $row){
+   $k=$row['metric'];$d=$row['day'];$v=(int)$row['n'];
+   if($d>=$week)$days[$d][$k]=$v;
+   elseif($d>=$prior)$previous[$k]=($previous[$k]??0)+$v;
+   if($d>=$month)$totals[$k]=($totals[$k]??0)+$v;
+  }
+ }catch(Throwable $e){echo '<p>Activity is unavailable. Try again later.</p>';return;}
+ $recent=[];
+ foreach($days as $day)foreach($day as $metric=>$v)$recent[$metric]=($recent[$metric]??0)+$v;
+ $books=explode('|','Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|1 Samuel|2 Samuel|1 Kings|2 Kings|1 Chronicles|2 Chronicles|Ezra|Nehemiah|Esther|Job|Psalms|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|1 Corinthians|2 Corinthians|Galatians|Ephesians|Philippians|Colossians|1 Thessalonians|2 Thessalonians|1 Timothy|2 Timothy|Titus|Philemon|Hebrews|James|1 Peter|2 Peter|1 John|2 John|3 John|Jude|Revelation');
+ $titles=[];
+ foreach($all as $item)if(stage($item)==='Published')$titles[$item['id']]=$item['title'];
+ ?>
+ <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(112px,1fr))">
+ <?php foreach(['Members'=>$members,'Today'=>$days[$today]['daily']??0,'Returning today'=>$days[$today]['returning']??0,date('F').' so far'=>$totals['monthly']??0] as $label=>$value):?>
+ <div><b><?=$value===null?'—':number_format($value)?></b><?=$label?></div>
+ <?php endforeach?></div>
+ <small>Members shows the number of registered accounts. Visitor estimates count opted-in browsers on the home, Bible and publication pages once per day and calendar month (Lagos time). Returning means a visit on an earlier day. Multiple devices and cleared storage affect counts.</small>
+ <h3>Last seven days</h3>
+ <table><thead><tr><th>Day</th><th>Visitors</th><th>Returning</th><th>Loads</th></tr></thead><tbody>
+ <?php for($i=6;$i>=0;$i--):$stamp=strtotime("-$i days");$day=$days[date('Y-m-d',$stamp)]??[];?>
+ <tr><td><?=date('j M',$stamp)?></td><td><?=$day['daily']??0?></td><td><?=$day['returning']??0?></td><td><?=$day['home']??0?></td></tr>
+ <?php endfor?></tbody></table>
+ <h3>Engagement</h3>
+ <small>Change compares the last seven days including today with the previous seven. Month starts on <?=date('1 M')?>. Actions can repeat.</small>
+ <table><thead><tr><th>Action</th><th>7 days</th><th>Change</th><th>Month</th></tr></thead><tbody>
+ <?php foreach($metrics as $k=>$label):$n=$recent[$k]??0;$diff=$n-($previous[$k]??0);?>
+ <tr><td><?=$label?></td><td><?=$n?></td><td><?=$diff>0?'+':''?><?=$diff?></td><td><?=$totals[$k]??0?></td></tr>
+ <?php endforeach?></tbody></table>
+ <h3>Top content · <?=date('F Y')?></h3>
+ <small>Up to five per category since tracking began. Teaching views count displays for five seconds. Videos count YouTube poster clicks, outbound watch clicks and uploaded video plays. Plays and views do not measure completion. Chapter rankings require five opt-in opens.</small>
+ <?php arsort($totals,SORT_NUMERIC);
+ foreach(['teaching'=>'Teachings','music'=>'Music','video'=>'Videos','chapter'=>'Bible chapters'] as $kind=>$label):?>
+ <h4><?=$label?></h4>
+ <?php $found=0;foreach($totals as $key=>$n){
+  if(!str_starts_with($key,$kind.':'))continue;
+  $id=substr($key,strlen($kind)+1);
+  if($kind==='chapter'){
+   if($n<5)continue;
+   [$b,$c]=explode('-',$id);$title=$books[$b].' '.$c;
+  }else $title=$titles[$id]??null;
+  if(!$title)continue;
+  echo '<div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #eee4d3;padding:9px 0"><span style="overflow-wrap:anywhere">'.esc($title).'</span><b>'.$n.'</b></div>';
+  if(++$found===5)break;
+ }
+ if(!$found)echo '<small>No qualifying activity yet.</small>';
+ endforeach;
+}
+?>
+<?php if(!$mediaOnly):?><details class="insights" id="audience"><summary>Audience dashboard · <?=date('F Y')?></summary>
+<?php audienceDashboard($dir,$all)?></details><?php endif?>
 <?php $profile=identity();function fieldValue($key){global $profile;return esc($profile[$key]??'');}?>
 <?php
 $library=[];$usage=[];$bytes=0;
@@ -612,14 +666,7 @@ foreach($all as $post){
 </details>
 <div id="brandStatus" role="status"></div>
 <button name="action" value="identity">Save ministry details</button></form></details>
-<?php endif;if(!$mediaOnly):?><details class="insights"><summary>Audience activity · Last 7 days</summary>
-<small>Includes today in Lagos. Change compares actions with the previous seven days. A visitor can count more than once.</small>
-<?php if(!$numbers):?><p>No activity data available yet.</p><?php else:?>
-<table><thead><tr><th>Activity</th><th>Total</th><th>Change</th></tr></thead><tbody>
-<?php foreach($metrics as $k=>$label):$n=(int)($numbers[$k]['recent']??0);$diff=$n-(int)($numbers[$k]['prior']??0);?>
-<tr><td><?=$label?></td><td><?=$n?></td><td><?=$diff>0?'+':''?><?=$diff?></td></tr>
-<?php endforeach?></tbody></table><?php endif?></details>
-<p><a href="ministry.php?manage=1">Events, broadcasts, announcements and analytics →</a></p><?php endif;if($isOwner):?><p><a href="community.php?review=1">Members, backups and comments →</a></p><?php endif?><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
+<?php endif;if(!$mediaOnly):?><p><a href="ministry.php?manage=1">Events, broadcasts, announcements and analytics →</a></p><?php endif;if($isOwner):?><p><a href="community.php?review=1">Members, backups and comments →</a></p><?php endif?><div class="pair"><a href="#new">New publication</a><a href="#manage">Manage posts ↓</a></div>
 <section id="new"><h2>New publication</h2>
 <?php if(!$mediaOnly):?><button type="button" class="alt" id="writeDaily">Write a daily devotional</button><?php endif?>
 <form id="editor" method="post" enctype="multipart/form-data"><?=$hidden?>
@@ -889,5 +936,6 @@ for(const button of document.querySelectorAll('[data-pick]'))button.onclick=()=>
  $('#new').scrollIntoView();
 };
 if(location.hash==='#library')$('#library').open=true;
+if(location.hash==='#audience'&&$('#audience'))$('#audience').open=true;
 </script>
 <?php endif;endif?></html>

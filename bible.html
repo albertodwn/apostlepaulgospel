@@ -52,7 +52,7 @@ dialog::backdrop{background:#091328aa}textarea{display:block;width:100%;margin:8
 <p id="quote"></p><div class="row"><button id="highlight">Highlight</button><button id="bookmark">Bookmark</button></div>
 <p><label>Personal note<textarea rows="4" maxlength="5000"></textarea></label></p>
 <p id="error" role="alert"></p><div class="row"><button id="remove">Clear all for verse</button><button class="primary" id="save">Save</button></div></dialog>
-<script>
+<script src="/audience.js"></script><script>
 'use strict';
 const $=s=>document.querySelector(s),book=$('#book'),chapter=$('#chapter'),dialog=$('dialog'),note=$('textarea'),marks=['#highlight','#bookmark'];
 let books,b,c,key,records={},last='John-1';
@@ -97,7 +97,7 @@ function render(){
  if(b<0)b=42;
  const chapters=books[b].chapters;
  c=Number.isInteger(+n)&&+n>0&&+n<=chapters.length?+n:1;
- book.selectedIndex=b;
+ book.selectedIndex=b;window.apgChapterOpen?.(b+'-'+c);
  chapter.replaceChildren(...chapters.map((_,i)=>new Option(i+1,i+1)));
  chapter.value=c;
  $('#heading').textContent=books[b].name+' '+c;
