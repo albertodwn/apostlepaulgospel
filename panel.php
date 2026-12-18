@@ -47,9 +47,53 @@ function identity(){
 }
 $identityImages=['logo','banner','portrait','photo1','photo2','photo3'];
 $channels=['youtubeChannel'=>'YouTube','facebook'=>'Facebook','instagram'=>'Instagram','tiktok'=>'TikTok','xLink'=>'X','whatsapp'=>'WhatsApp'];
+// Only generate bounded display variants after the caller checks publication access.
+function displayImage(string $source,string $mime,array $widths):void{
+    $width=(int)($_GET['display']??0);
+    if(!in_array($width,$widths,true)||!function_exists('imagewebp'))return;
+    $target=$source.'.w'.$width.'.webp';
+    $lock=null;$tmp=null;
+    try{
+        if(!is_file($target)){
+            $lock=@fopen($source,'rb');
+            if(!$lock||!flock($lock,LOCK_EX))return;
+            clearstatcache(true,$target);
+            if(!is_file($target)){
+                $size=@getimagesize($source);
+                if(!$size||$size[0]<1||$size[1]<1||$size[0]*$size[1]>5000000||filesize($source)<24576)return;
+                if($mime==='image/jpeg'&&function_exists('exif_read_data')){
+                    $orientation=@exif_read_data($source,'IFD0')['Orientation']??1;
+                    if($orientation!=1)return;
+                }
+                $scale=min(1,$width/$size[0],1600/$size[1]);
+                $w=max(1,(int)round($size[0]*$scale));$h=max(1,(int)round($size[1]*$scale));
+                $input=@imagecreatefromstring(file_get_contents($source));
+                if(!$input)return;
+                $output=imagecreatetruecolor($w,$h);
+                imagealphablending($output,false);imagesavealpha($output,true);
+                if(!imagecopyresampled($output,$input,0,0,0,0,$w,$h,$size[0],$size[1]))return;
+                $tmp=$target.'.'.bin2hex(random_bytes(6)).'.tmp';
+                if(!@imagewebp($output,$tmp,84)||!is_file($tmp)||filesize($tmp)<1||!is_file($source)||!@rename($tmp,$target))return;
+                $tmp=null;
+            }
+        }
+    }catch(Throwable $e){return;}
+    finally{if($tmp!==null)@unlink($tmp);if($lock)fclose($lock);}
+    if(!is_file($target)||filesize($target)>=filesize($source))return;
+    $etag='"'.hash('sha256',basename($target)).'"';
+    header('Cache-Control: private, no-cache');
+    header('ETag: '.$etag);
+    if(($_SERVER['HTTP_IF_NONE_MATCH']??'')===$etag){http_response_code(304);exit;}
+    header('Content-Type: image/webp');
+    readfile($target);exit;
+}
 function publicProfile(){
     global $identityImages;
     $profile=identity();
+    if(isset($profile['banner']['id'])&&validId($profile['banner']['id'])){
+        $size=@getimagesize($GLOBALS['dir'].'/'.$profile['banner']['id'].'.brand');
+        if($size)$profile['bannerSize']=[$size[0],$size[1]];
+    }
     foreach($identityImages as $key)$profile[$key]=isset($profile[$key]);
     return $profile;
 }
@@ -58,6 +102,7 @@ if(isset($_GET['identity'])){
     if(in_array($part,$identityImages,true)){
         $asset=identity()[$part]??null;
         if(!$asset||!validId($asset['id'])||!is_file("$dir/".$asset['id'].'.brand')){http_response_code(404);exit;}
+        if($part==='banner'||$part==='logo')displayImage("$dir/".$asset['id'].'.brand',$asset['mime'],$part==='banner'?[960,1600]:[192]);
         header('Content-Type: '.$asset['mime']);
         readfile("$dir/".$asset['id'].'.brand');exit;
     }
@@ -266,6 +311,7 @@ if(isset($_GET['cover'])){
     $row=json_decode(file_get_contents("$dir/$id.json"),true);
     $source=$row['coverRef']??$id;
     if(($row['type']??'')==='Books'||(!$preview&&stage($row)!=='Published')||!validId($source)||!is_file("$dir/$source.cover")||!in_array($row['cover']??'',['image/jpeg','image/png','image/webp'],true)){http_response_code(404);exit;}
+    if(!$preview)displayImage("$dir/$source.cover",$row['cover'],[640]);
     header('Content-Type: '.$row['cover']);
     readfile("$dir/$source.cover");exit;
 }
@@ -375,7 +421,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if($tmp)@unlink($tmp);
             finish('Could not save ministry settings.');
         }
-        foreach($identityImages as $k)if(isset($previous[$k])&&($profile[$k]??null)!==$previous[$k])@unlink("$dir/".$previous[$k]['id'].'.brand');
+        foreach($identityImages as $k)if(isset($previous[$k])&&($profile[$k]??null)!==$previous[$k]){
+            $oldFile="$dir/".$previous[$k]['id'].'.brand';
+            @unlink($oldFile);
+            foreach([192,960,1600] as $width)@unlink($oldFile.'.w'.$width.'.webp');
+        }
         teamLog('Updated ministry identity');finish('Ministry details saved. Open the homepage to see your changes.',true);
     }
     if(in_array($action,['publish','draft','schedule'],true)){
@@ -505,6 +555,12 @@ dialog::backdrop{background:#0b1629ab}#sample p{white-space:pre-wrap}audio,video
 #library{margin-bottom:12px;overflow-wrap:anywhere}.mediaCard{min-width:0;border-radius:14px;border:1px solid #ded5c2;background:#faf7ef;padding:14px}
 .mediaCard h3{font:22px Georgia;margin:8px 0 12px}.mediaCard img{width:100%;object-fit:contain}
 .mediaCard button{margin-bottom:0}.mediaCard video{background:#112340;border-radius:10px}.entry:target{outline:2px solid #b08032}
+#audience{margin-bottom:16px}
+#audience .audienceCards{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr}
+#audience .audienceCards div{display:grid;place-content:center;overflow-wrap:anywhere}
+#audience table{font-variant-numeric:tabular-nums}
+@media(min-width:740px){#audience .audienceCards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:380px){#audience{padding-inline:10px}#audience table{font-size:12px}}
 </style>
 <a href="./">← Apostle Paul Gospel</a><h1>Publishing panel</h1>
 <?php if(isset($_SESSION['message'])){echo '<aside role="status">'.esc($_SESSION['message']).'</aside>';unset($_SESSION['message']);}?>
@@ -556,7 +612,7 @@ function audienceDashboard($dir,$all){
  $titles=[];
  foreach($all as $item)if(stage($item)==='Published')$titles[$item['id']]=$item['title'];
  ?>
- <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(112px,1fr))">
+ <div class="stats audienceCards">
  <?php foreach(['Members'=>$members,'Today'=>$days[$today]['daily']??0,'Returning today'=>$days[$today]['returning']??0,date('F').' so far'=>$totals['monthly']??0] as $label=>$value):?>
  <div><b><?=$value===null?'—':number_format($value)?></b><?=$label?></div>
  <?php endforeach?></div>

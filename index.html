@@ -471,7 +471,7 @@ function shelf(parent,title,items){
   const card=element(deck,'a');card.href='#post-'+item.id;
   if(item.cover||item.youtube){
    const img=element(card,'img');img.alt='';img.loading='lazy';
-   img.src=item.cover?'panel.php?cover='+encodeURIComponent(item.id):'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
+   img.src=item.cover?'panel.php?display=640&cover='+encodeURIComponent(item.id):'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
    img.onerror=()=>{img.remove();card.prepend(artwork(card,item))};
   }else artwork(card,item);
   element(card,'small',item.type+(item.category?' · '+item.category:''));
@@ -536,14 +536,21 @@ function personalise(){
  if(ministry.banner){
   const banner=document.createElement('img');banner.className='ministryBanner';
   banner.alt=ministry.bannerAlt||'';banner.onerror=()=>banner.remove();
-  banner.src='panel.php?identity=banner';hero.before(banner);
+  banner.decoding='async';banner.fetchPriority='high';
+  if(ministry.bannerSize)banner.style.aspectRatio=ministry.bannerSize.join(' / ');
+  const small='panel.php?identity=banner&display=960';
+  if(!navigator.connection?.saveData&&!matchMedia('(max-width: 600px)').matches){
+   banner.sizes='(max-width: 1100px) 90vw, 1100px';
+   banner.srcset=small+' 960w, panel.php?identity=banner&display=1600 1600w';
+  }
+  banner.src=small;hero.before(banner);
  }
 }
 function about(){
  const box=document.createElement('section');box.id='ministry';
  if(ministry.logo){
   const logo=document.querySelector('.brand img');logo.onerror=()=>{logo.onerror=null;logo.src='icon.php?size=192'};
-  logo.src='panel.php?identity=logo';
+  logo.src='panel.php?identity=logo&display=192';
  }
  if(ministry.bio){element(box,'h2','About the ministry');element(box,'p',ministry.bio)}
  if(ministry.location){element(box,'h3','Meet with us');element(box,'p',ministry.location)}
@@ -599,7 +606,7 @@ function discover(){
     if(item.cover||item.youtube){
      const img=element(a,'img');img.alt='';img.loading='lazy';
      img.onerror=()=>{img.remove();art()};
-     img.src=item.cover?'panel.php?cover='+encodeURIComponent(item.id):'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
+     img.src=item.cover?'panel.php?display=640&cover='+encodeURIComponent(item.id):'https://i.ytimg.com/vi/'+item.youtube+'/hqdefault.jpg';
     }else art();
    }
    element(a,'small',preview?item.label:(item.featured?'Featured · ':'')+(item.category||item.type));
@@ -713,7 +720,7 @@ function drawSong(track){
  pickSong('#songTitle').textContent=track.title;
  pickSong('#songInfo').textContent=track.category||'Apostle Paul Gospel';
  const art=pickSong('#record');art.replaceChildren();
- if(track.cover){const img=element(art,'img');img.alt='';img.onerror=()=>img.remove();img.src='panel.php?cover='+encodeURIComponent(track.id)}
+ if(track.cover){const img=element(art,'img');img.alt='';img.onerror=()=>img.remove();img.src='panel.php?display=640&cover='+encodeURIComponent(track.id)}
  const tools=pickSong('#songActions');tools.replaceChildren();savedButtons(tools,track);
  musicNotice('');refreshSongs();paintQueue();
 }
@@ -930,7 +937,7 @@ function showPosts(){
  for(const item of list){
    const article=add(box,'article','');
    article.id='post-'+item.id;if(item.type==='Teachings')article.dataset.teaching=item.id;article.dataset.category=item.category||'';
-   const cover='panel.php?cover='+encodeURIComponent(item.id);
+   const cover='panel.php?display=640&cover='+encodeURIComponent(item.id);
    if(item.cover&&page!==4){
      const image=add(article,'img','');image.alt='';image.loading='lazy';image.decoding='async';
      image.onerror=()=>{image.remove();if(item.type==='Music'||item.type==='Books')article.prepend(artwork(article,item,item.type==='Books'?item.title:'♫'))};

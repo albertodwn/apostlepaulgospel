@@ -1,5 +1,5 @@
 const shell='apg-public-v1',bible='apg-bible-v1';
-const paths=['/','/bible.html','/journey.html','/offline.js','/explore.js','/playback.js','/notifications.js','/app.webmanifest','/icon.php?size=192','/icon.php?size=180','/icon.php?size=512'];
+const paths=['/','/bible.html','/journey.html','/offline.js','/audience.js','/explore.js','/playback.js','/notifications.js','/app.webmanifest','/icon.php?size=192','/icon.php?size=180','/icon.php?size=512'];
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('message',event=>{
@@ -15,8 +15,11 @@ function fallback(){
 async function loadPublic(request,path){
  const cache=await caches.open(shell);
  const stored=await cache.match(path);
+ if(stored&&self.navigator.onLine===false)return stored;
  try{
-  const response=await fetch(request,stored?{signal:AbortSignal.timeout(4500)}:{});
+  const network=fetch(request);
+  const response=stored?await Promise.race([network,new Promise(resolve=>setTimeout(()=>resolve(stored),1800))]):await network;
+  if(response===stored)return stored;
   if(!response.ok&&stored)return stored;
   if(stored&&response.status===200&&!response.redirected&&new URL(response.url).origin===location.origin){
    try{await cache.put(path,response.clone())}catch{}

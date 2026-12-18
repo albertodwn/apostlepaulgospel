@@ -52,7 +52,7 @@ dialog::backdrop{background:#091328aa}textarea{display:block;width:100%;margin:8
 <p id="quote"></p><div class="row"><button id="highlight">Highlight</button><button id="bookmark">Bookmark</button></div>
 <p><label>Personal note<textarea rows="4" maxlength="5000"></textarea></label></p>
 <p id="error" role="alert"></p><div class="row"><button id="remove">Clear all for verse</button><button class="primary" id="save">Save</button></div></dialog>
-<script src="/audience.js"></script><script>
+<script defer src="/audience.js"></script><script>
 'use strict';
 const $=s=>document.querySelector(s),book=$('#book'),chapter=$('#chapter'),dialog=$('dialog'),note=$('textarea'),marks=['#highlight','#bookmark'];
 let books,b,c,key,records={},last='John-1';
@@ -256,6 +256,7 @@ $('#pause').onclick=()=>{
  if(paused){run++;synth.cancel()}else speak();
 };
 $('nav').append($('.tools'));
+document.addEventListener('DOMContentLoaded',()=>{if(books?.length)window.apgChapterOpen?.(b+'-'+c)});
 load().then(async data=>{
  if(!data){$('#loading').innerHTML='Unable to load the Bible. Check your connection and <a href="">try again</a>.';return}
  books=data;books.forEach(x=>book.add(new Option(x.name)));
